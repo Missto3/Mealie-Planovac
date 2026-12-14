@@ -10,6 +10,7 @@ COPY src/ ./src/
 COPY web/ ./web/
 COPY config/ ./config/
 COPY data/ ./data/
+COPY chrome-extension/ ./chrome-extension/
 
 EXPOSE 8765
 

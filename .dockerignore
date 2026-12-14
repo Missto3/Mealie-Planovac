@@ -1,6 +1,5 @@
 .git
 .env
-chrome-extension/
 data/cache/
 __pycache__/
 *.pyc

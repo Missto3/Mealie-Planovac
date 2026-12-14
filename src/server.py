@@ -19,11 +19,13 @@ Beží v Dockeri na Proxmoxe (alebo lokálne na test) na porte 8765:
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import random
 import sys
 import traceback
+import zipfile
 from datetime import date, timedelta
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -199,6 +201,26 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                 client = MealieClient()
                 plan = build_cart_plan(client)
                 self._send_json(plan)
+                return
+
+            if path == "/api/extension.zip":
+                ext_dir = PROJECT_ROOT / "chrome-extension"
+                if not ext_dir.exists():
+                    self._send_json({"error": "Priečinok chrome-extension neexistuje"}, HTTPStatus.NOT_FOUND)
+                    return
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                    for fpath in sorted(ext_dir.rglob("*")):
+                        if fpath.is_file():
+                            zf.write(fpath, fpath.relative_to(ext_dir))
+                payload = buf.getvalue()
+                self.send_response(HTTPStatus.OK)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", 'attachment; filename="mealie-planovac-extension.zip"')
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
                 return
 
             self._send_json({"error": f"Neznámy endpoint: {path}"}, HTTPStatus.NOT_FOUND)

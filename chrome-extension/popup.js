@@ -3,7 +3,7 @@ async function initQueueIfEmpty() {
   if (data.serverUrl) {
     document.getElementById("serverUrl").value = data.serverUrl;
   } else {
-    document.getElementById("serverUrl").value = "http://192.168.100.102:8765";
+    document.getElementById("serverUrl").value = "http://192.168.100.120:8765";
   }
   if (!data.queue || data.queue.length === 0) {
     await chrome.storage.local.set({
