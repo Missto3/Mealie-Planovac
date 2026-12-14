@@ -1,4 +1,4 @@
-# Mealie + Tesco Online Automatizácia
+# Mealie Plánovač (Jedálniček, Špajza & Online nákup)
 
 Lokálny projekt pre automatizáciu 8-dňového jedálnička v **Mealie** (`https://kucharka.tyvymysli.eu`), virtuálnej špajze (s napojením na **Home Assistant**) a automatického naklikávania nákupu v **Tesco Online** (`potravinydomov.itesco.sk`).
 

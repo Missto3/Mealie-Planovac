@@ -1,7 +1,7 @@
 services:
-  mealie-tesco:
+  mealie-planovac:
     build: .
-    container_name: mealie-tesco
+    container_name: mealie-planovac
     restart: unless-stopped
     ports:
       - "8765:8765"
