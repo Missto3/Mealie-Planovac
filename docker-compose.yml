@@ -1,0 +1,16 @@
+services:
+  mealie-tesco:
+    build: .
+    container_name: mealie-tesco
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config
+    environment:
+      - TZ=Europe/Bratislava
+      - SERVER_HOST=0.0.0.0
+      - SERVER_PORT=8765

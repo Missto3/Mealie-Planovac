@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TyJedz · Plánovač & Špajza</title>
+  <style>
+    :root {
+      --bg: #120e15;
+      --surface: rgba(246, 239, 228, 0.06);
+      --border: rgba(246, 239, 228, 0.14);
+      --text: #f6efe4;
+      --muted: #c9bcc4;
+      --amber: #ffc94d;
+      --cream: #f4edd9;
+      --green: #34d399;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      flex: 1;
+      min-width: 110px;
+      padding: 10px 12px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--cream);
+      color: #120e15;
+      border-color: var(--cream);
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    button.primary {
+      background: var(--cream);
+      color: #120e15;
+      border: none;
+      border-radius: 14px;
+      padding: 10px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: rgba(246, 239, 228, 0.12);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.small {
+      padding: 5px 9px;
+      font-size: 12px;
+      border-radius: 10px;
+    }
+    input, select {
+      background: rgba(246, 239, 228, 0.08);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .block-row, .stock-row, .map-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(246, 239, 228, 0.08);
+    }
+    .block-row:last-child, .stock-row:last-child, .map-row:last-child { border-bottom: none; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .low { color: var(--red); font-weight: 700; }
+    .ok { color: var(--green); font-weight: 700; }
+    .toast {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      background: #23192d;
+      border: 1px solid var(--amber);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 14px;
+      display: none;
+      z-index: 99;
+    }
+  </style>
+</head>
+<body>
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('planner', this)">📅 Plánovač (8 dní)</button>
+    <button class="tab-btn" onclick="switchTab('pantry', this)">📦 Špajza & Zásoby</button>
+    <button class="tab-btn" onclick="switchTab('tesco', this)">🛒 Tesco produkty</button>
+  </div>
+
+  <!-- TAB 1: PLÁNOVAČ -->
+  <div id="tab-planner" class="panel active">
+    <div class="card">
+      <div class="row">
+        <label class="muted">Začiatok:</label>
+        <input type="date" id="startDate" />
+        <button class="primary" onclick="proposePlan()">🎲 Navrhnúť 8 dní</button>
+        <button class="secondary" onclick="applyPlan()">✅ Zapísať do Mealie + Nákupu</button>
+        <button class="secondary" onclick="recalcNutrition()">🧮 Prepočítať kalórie</button>
+      </div>
+      <div id="planContainer" class="muted">Načítavam aktuálny návrh…</div>
+    </div>
+  </div>
+
+  <!-- TAB 2: ŠPAJZA -->
+  <div id="tab-pantry" class="panel">
+    <div class="card">
+      <div class="row">
+        <input type="text" id="newStockName" placeholder="Názov (napr. Ryža)" style="flex:2;min-width:140px" />
+        <input type="number" id="newStockQty" placeholder="Množstvo" style="width:95px" />
+        <select id="newStockUnit">
+          <option value="g">g</option>
+          <option value="ml">ml</option>
+          <option value="ks">ks</option>
+        </select>
+        <input type="number" id="newStockLow" placeholder="Limit" style="width:85px" />
+        <button class="primary" onclick="addStockItem()">+ Uložiť</button>
+      </div>
+      <div id="pantryContainer" class="muted">Načítavam špajzu…</div>
+    </div>
+  </div>
+
+  <!-- TAB 3: TESCO MAP -->
+  <div id="tab-tesco" class="panel">
+    <div class="card">
+      <div class="row">
+        <input type="text" id="mapFilter" placeholder="Filtrovať surovinu…" oninput="renderTescoMap()" style="flex:1" />
+      </div>
+      <div id="tescoMapContainer" class="muted">Načítavam Tesco mapovanie…</div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let cachedTescoMap = {};
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      setTimeout(() => (el.style.display = "none"), 3500);
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.getElementById("tab-" + id).classList.add("active");
+      btn.classList.add("active");
+      if (id === "pantry") loadPantry();
+      if (id === "tesco") loadTescoMap();
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        headers: { "Content-Type": "application/json" },
+        ...opts
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Chyba servera");
+      return data;
+    }
+
+    async function loadDraftPlan() {
+      try {
+        const draft = await api("/api/draft-plan");
+        renderPlan(draft);
+      } catch (e) {
+        document.getElementById("planContainer").textContent = "Chyba: " + e.message;
+      }
+    }
+
+    function renderPlan(draft) {
+      const el = document.getElementById("planContainer");
+      if (!draft.blocks || draft.blocks.length === 0) {
+        el.innerHTML = '<div class="muted">Zatiaľ nemáš vygenerovaný návrh. Klikni na „Navrhnúť 8 dní“.</div>';
+        return;
+      }
+      let html = `<div class="muted" style="margin-bottom:8px;">Obdobie: <b>${draft.start_date}</b> až <b>${draft.end_date}</b></div>`;
+      for (const slot of ["Raňajky", "Obed", "Večera"]) {
+        const items = draft.blocks.filter((b) => b.slot_label === slot);
+        if (!items.length) continue;
+        html += `<h3 style="color:#ffc94d;margin:12px 0 6px 0;">${slot}</h3>`;
+        for (const b of items) {
+          const days = b.days.map((d) => `${d.weekday} ${d.date.slice(5)} (${d.portions}p)`).join(" + ");
+          html += `
+            <div class="block-row">
+              <div>
+                <div><b>${b.recipe_name}</b></div>
+                <div class="muted">${days} · spolu ${b.total_portions}p</div>
+              </div>
+              <button class="secondary small" onclick="swapBlock('${b.entry_type}', ${b.block_index})">🔄 Vymeniť</button>
+            </div>`;
+        }
+      }
+      el.innerHTML = html;
+    }
+
+    async function proposePlan() {
+      showToast("Generujem 8-dňový návrh…");
+      const start = document.getElementById("startDate").value || null;
+      const res = await api("/api/plan/propose", {
+        method: "POST",
+        body: JSON.stringify({ start_date: start, days: 8 })
+      });
+      renderPlan(res.draft);
+      showToast("Návrh pripravený!");
+    }
+
+    async function swapBlock(entryType, blockIndex) {
+      showToast("Vymieňam jedlo…");
+      const res = await api("/api/plan/swap", {
+        method: "POST",
+        body: JSON.stringify({ entry_type: entryType, block_index: blockIndex })
+      });
+      renderPlan(res.draft);
+      showToast("Vymenené!");
+    }
+
+    async function applyPlan() {
+      if (!confirm("Zapísať tento 8-dňový plán do Mealie a pridať suroviny do Tesco Nákup?")) return;
+      showToast("Zapisujem do Mealie…");
+      await api("/api/plan/apply", {
+        method: "POST",
+        body: JSON.stringify({ push_shopping: true, overwrite: true })
+      });
+      showToast("✅ Zapísané do Mealie a nákupného zoznamu!");
+    }
+
+    async function recalcNutrition() {
+      showToast("Prepočítavam kalórie všetkých receptov…");
+      const res = await api("/api/nutrition/recalc", { method: "POST", body: "{}" });
+      showToast(`✅ Prepočítaných ${res.total_recipes} receptov!`);
+    }
+
+    async function loadPantry() {
+      const inv = await api("/api/inventory");
+      const el = document.getElementById("pantryContainer");
+      const entries = Object.entries(inv.pantry_stock || {}).sort((a, b) => a[1].name.localeCompare(b[1].name));
+      if (!entries.length) {
+        el.textContent = "Špajza je zatiaľ prázdna.";
+        return;
+      }
+      el.innerHTML = entries.map(([key, item]) => {
+        const isLow = item.quantity <= item.low_threshold;
+        const step = item.unit === "ks" ? 1 : 100;
+        const daily = item.daily_consumption ? ` · −${item.daily_consumption} ${item.unit}/deň` : "";
+        return `
+          <div class="stock-row">
+            <div>
+              <div><b>${item.name}</b> <span class="${isLow ? 'low' : 'ok'}">${item.quantity} ${item.unit}</span></div>
+              <div class="muted">limit ${item.low_threshold} ${item.unit}${daily}</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="secondary small" onclick="adjustStock('${item.name}', ${Math.max(0, item.quantity - step)}, '${item.unit}')">−${step}</button>
+              <button class="secondary small" onclick="adjustStock('${item.name}', ${item.quantity + step}, '${item.unit}')">+${step}</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    async function adjustStock(name, qty, unit) {
+      await api("/api/inventory/update", {
+        method: "POST",
+        body: JSON.stringify({ name, quantity: qty, unit })
+      });
+      loadPantry();
+      showToast(`Upravené: ${name} = ${qty} ${unit}`);
+    }
+
+    async function addStockItem() {
+      const name = document.getElementById("newStockName").value.trim();
+      const qty = Number(document.getElementById("newStockQty").value);
+      const unit = document.getElementById("newStockUnit").value;
+      const low = document.getElementById("newStockLow").value;
+      if (!name) return showToast("Zadaj názov položky.");
+      await api("/api/inventory/update", {
+        method: "POST",
+        body: JSON.stringify({ name, quantity: qty, unit, low_threshold: low || null })
+      });
+      document.getElementById("newStockName").value = "";
+      document.getElementById("newStockQty").value = "";
+      loadPantry();
+      showToast("Uložené do špajze!");
+    }
+
+    async function loadTescoMap() {
+      const data = await api("/api/tesco-map");
+      cachedTescoMap = data.items || {};
+      renderTescoMap();
+    }
+
+    function renderTescoMap() {
+      const q = (document.getElementById("mapFilter").value || "").toLowerCase();
+      const el = document.getElementById("tescoMapContainer");
+      const entries = Object.entries(cachedTescoMap)
+        .filter(([k, v]) => !q || k.includes(q) || (v.product_name || "").toLowerCase().includes(q))
+        .sort((a, b) => a[0].localeCompare(b[0]));
+
+      el.innerHTML = entries.map(([key, item]) => `
+        <div class="map-row">
+          <div style="flex:1;">
+            <div><b>${key}</b> <span class="muted">(${item.mode || 'fixed_url'} · ${item.package_size || '?'} ${item.package_unit || ''})</span></div>
+            <div class="muted">${item.product_name || ''}</div>
+            <div class="muted" style="word-break:break-all;">${item.tesco_url || '(vyhľadávanie)'}</div>
+          </div>
+          <button class="secondary small" onclick="editTescoUrl('${key}')">✎ URL</button>
+        </div>`).join("");
+    }
+
+    async function editTescoUrl(key) {
+      const cur = cachedTescoMap[key] || {};
+      const newUrl = prompt(`Nová Tesco URL pre "${key}":`, cur.tesco_url || "");
+      if (newUrl === null) return;
+      await api("/api/tesco-map/update", {
+        method: "POST",
+        body: JSON.stringify({ key, tesco_url: newUrl.trim() || null })
+      });
+      loadTescoMap();
+      showToast(`URL pre "${key}" uložená!`);
+    }
+
+    // Predvyplň zajtrajší dátum
+    const tmr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    document.getElementById("startDate").value = tmr;
+    loadDraftPlan();
+  </script>
+</body>
+</html>

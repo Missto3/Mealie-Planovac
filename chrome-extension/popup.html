@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mealie → Tesco</title>
+  <style>
+    body {
+      width: 360px;
+      margin: 0;
+      padding: 14px;
+      background: #120e15;
+      color: #f6efe4;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+    }
+    h1 {
+      font-size: 16px;
+      margin: 0 0 10px 0;
+      color: #ffc94d;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .status {
+      background: rgba(246, 239, 228, 0.08);
+      border: 1px solid rgba(246, 239, 228, 0.14);
+      border-radius: 12px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      line-height: 1.4;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    button {
+      flex: 1;
+      border: none;
+      border-radius: 12px;
+      padding: 9px 10px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .btn-primary {
+      background: #f4edd9;
+      color: #120e15;
+    }
+    .btn-secondary {
+      background: rgba(246, 239, 228, 0.12);
+      color: #f6efe4;
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fecaca;
+    }
+    .file-row {
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: #c9bcc4;
+    }
+    input[type="file"] {
+      width: 100%;
+      margin-top: 4px;
+      color: #c9bcc4;
+    }
+    .list {
+      max-height: 240px;
+      overflow-y: auto;
+      background: rgba(246, 239, 228, 0.04);
+      border: 1px solid rgba(246, 239, 228, 0.10);
+      border-radius: 12px;
+      padding: 6px 8px;
+      margin-bottom: 10px;
+    }
+    .item {
+      padding: 4px 2px;
+      border-bottom: 1px solid rgba(246, 239, 228, 0.06);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .item:last-child { border-bottom: none; }
+    .badge-ok { color: #34d399; }
+    .badge-warn { color: #fbbf24; }
+    .badge-err { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>
+    <span>🛒 Mealie → Tesco</span>
+    <span id="counter" style="font-size:12px;color:#c9bcc4;">0/0</span>
+  </h1>
+
+  <div class="status" id="status">Načítavam…</div>
+
+  <div class="row">
+    <input type="text" id="serverUrl" placeholder="http://192.168.100.102:8765" style="flex:2;background:rgba(246,239,228,0.08);color:#f6efe4;border:1px solid rgba(246,239,228,0.14);border-radius:10px;padding:7px 9px;font-size:12px;" />
+    <button id="fetchServerBtn" class="btn-secondary" style="flex:1;">🔄 Zo servera</button>
+  </div>
+
+  <div class="row">
+    <button id="startBtn" class="btn-primary">▶ Spustiť</button>
+    <button id="stopBtn" class="btn-danger">⏸ Pauza</button>
+    <button id="resetBtn" class="btn-secondary">↺ Reset</button>
+  </div>
+
+  <div class="file-row">
+    Načítať iný <code>tesco_cart_plan.json</code> (voliteľné):
+    <input type="file" id="fileInput" accept=".json" />
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <div class="row">
+    <button id="copyBtn" class="btn-secondary">📋 Kopírovať nájdené URL pre tesco_map</button>
+  </div>
+
+  <script src="default_queue.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

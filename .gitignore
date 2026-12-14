@@ -1,0 +1,10 @@
+# Lokálne tajné údaje (nikdy necommitovať do Gitu)
+.env
+__pycache__/
+*.pyc
+.venv/
+data/cache/
+data/draft_plan.json
+data/tesco_cart_plan.json
+data/nutrition_report.json
+data/ha_spajza_zasoby.json

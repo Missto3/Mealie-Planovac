@@ -1,0 +1,35 @@
+{
+  "description": "Základné trvanlivé suroviny a koreniny, ktoré sa pri nákupe najprv overujú v zásobách / špajzi.",
+  "always_ignore_in_shopping": [
+    "voda",
+    "soľ",
+    "sol",
+    "čierne korenie",
+    "cierne korenie",
+    "korenie"
+  ],
+  "never_buy_prefer_alt": {
+    "bulgur": "ryža alebo zemiaky",
+    "ryzove chlebiky": "toustový chlieb celozrnný"
+  },
+  "vegetable_pack_note": "Zeleninu (paradajky, uhorky, šaláty) kupovať ako rozumný týždenný balíček (napr. 2–3 veľké paradajky alebo 1× cherry), nie presné obrovské gramáže z receptov.",
+  "pantry_staples_check_stock": [
+    "olej",
+    "olivový olej",
+    "múka",
+    "hladká múka",
+    "špaldová múka",
+    "cukor",
+    "horčica plnotučná",
+    "kečup",
+    "cestoviny",
+    "ryža",
+    "ovsené vločky",
+    "pšeničná krupica",
+    "mak",
+    "arašidové maslo",
+    "whey protein 80",
+    "rajčinová passata",
+    "pasirované paradajky"
+  ]
+}

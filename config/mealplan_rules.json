@@ -1,0 +1,74 @@
+{
+  "plan_days": 8,
+  "block_days": 2,
+  "slots": [
+    {
+      "entry_type": "breakfast",
+      "category_name": "Raňajky",
+      "label_sk": "Raňajky"
+    },
+    {
+      "entry_type": "lunch",
+      "category_name": "Obed",
+      "label_sk": "Obed"
+    },
+    {
+      "entry_type": "dinner",
+      "category_name": "Večera",
+      "label_sk": "Večera"
+    }
+  ],
+  "portions": {
+    "wife": 1,
+    "husband": 2,
+    "default_per_day": 3,
+    "office_days": [
+      {
+        "weekday": 1,
+        "weekday_name": "Utorok",
+        "husband_skips": ["breakfast", "lunch"],
+        "note": "V utorok je Miško v office – raňajky a obed má len manželka (1 porcia), večeru jedia obaja (3 porcie)."
+      }
+    ]
+  },
+  "avoid_repeat_days": 14,
+  "exclude_name_prefixes": [
+    "Na cesty:"
+  ],
+  "exclude_tags": [
+    "neplánovať",
+    "neplanovat",
+    "filler",
+    "rezerva"
+  ],
+  "filler_names": [
+    "Miešané vajíčka s hriankami vecer"
+  ],
+  "weekend_only_tags": [
+    "víkend",
+    "vikend"
+  ],
+  "weekend_only_names": [
+    "Palacinky",
+    "Palacinky peniasky"
+  ],
+  "single_day_only_names": [
+    "Palacinky",
+    "Palacinky peniasky"
+  ],
+  "daily_variety_rules": {
+    "no_double_chicken": true,
+    "no_double_pastry": true,
+    "no_double_sweet": true
+  },
+  "rating_weights": {
+    "5": 3.0,
+    "4": 2.0,
+    "3": 1.2,
+    "unrated": 1.0,
+    "2": 0.5,
+    "1": 0.2
+  },
+  "alt_policy": "primary_only_use_alt_when_out_of_stock",
+  "preserve_manual_shopping_items": true
+}

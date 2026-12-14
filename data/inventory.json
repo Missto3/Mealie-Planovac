@@ -1,0 +1,107 @@
+{
+  "description": "Virtuálna špajza: odhadovaný stav trvanlivých surovín + história nákupných cyklov pre domácnosť.",
+  "updated_at": "2026-12-14T15:23:22",
+  "pantry_stock": {
+    "olej": {
+      "name": "Olej",
+      "quantity": 500,
+      "unit": "ml",
+      "low_threshold": 200,
+      "last_updated": "2026-12-14"
+    },
+    "maslo": {
+      "name": "Maslo",
+      "quantity": 250,
+      "unit": "g",
+      "low_threshold": 100,
+      "last_updated": "2026-12-14"
+    },
+    "muka polohruba": {
+      "name": "Múka polohrubá",
+      "quantity": 2000,
+      "unit": "g",
+      "low_threshold": 500,
+      "last_updated": "2026-12-14"
+    },
+    "ryza": {
+      "name": "Ryža",
+      "quantity": 0,
+      "unit": "g",
+      "low_threshold": 300,
+      "last_updated": "2026-12-14"
+    },
+    "cervena sosovica": {
+      "name": "Červená šošovica",
+      "quantity": 500,
+      "unit": "g",
+      "low_threshold": 200,
+      "last_updated": "2026-12-14"
+    },
+    "whey protein 80": {
+      "name": "Whey protein 80",
+      "quantity": 900,
+      "unit": "g",
+      "low_threshold": 200,
+      "last_updated": "2026-12-14"
+    },
+    "horcica plnotucna": {
+      "name": "Horčica plnotučná",
+      "quantity": 1200,
+      "unit": "g",
+      "low_threshold": 200,
+      "last_updated": "2026-12-14"
+    },
+    "sweet chilli omacka": {
+      "name": "Sweet chilli omáčka",
+      "quantity": 1400,
+      "unit": "ml",
+      "low_threshold": 250,
+      "last_updated": "2026-12-14"
+    },
+    "kesu": {
+      "name": "Kešu",
+      "quantity": 400,
+      "unit": "g",
+      "low_threshold": 100,
+      "last_updated": "2026-12-14"
+    },
+    "mlieko polotucne": {
+      "name": "Mlieko polotučné",
+      "quantity": 6000,
+      "unit": "ml",
+      "low_threshold": 2000,
+      "last_updated": "2026-12-14",
+      "daily_consumption": 200,
+      "last_daily_deducted": "2026-12-14"
+    },
+    "zemiaky": {
+      "name": "Zemiaky",
+      "quantity": 1050,
+      "unit": "g",
+      "low_threshold": 500,
+      "last_updated": "2026-12-14"
+    },
+    "proteinovy puding": {
+      "name": "Proteínový puding",
+      "quantity": 7,
+      "unit": "ks",
+      "low_threshold": 2,
+      "last_updated": "2026-12-14"
+    },
+    "jahodovy cottage": {
+      "name": "Jahodový cottage",
+      "quantity": 1,
+      "unit": "ks",
+      "low_threshold": 0,
+      "last_updated": "2026-12-14"
+    },
+    "slepacie vajce": {
+      "name": "Slepačie vajce",
+      "quantity": 16,
+      "unit": "ks",
+      "low_threshold": 6,
+      "last_updated": "2026-12-14"
+    }
+  },
+  "household_cycles": {}
+}

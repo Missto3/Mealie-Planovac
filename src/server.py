@@ -1,0 +1,334 @@
+"""
+Ľahučký 24/7 HTTP API server + Web UI pre Mealie-Tesco (čistý Python 3.12, bez externých balíkov).
+
+Beží v Dockeri na Proxmoxe (alebo lokálne na test) na porte 8765:
+- GET  /                         -> Web UI pre Home Assistant Bubble Card pop-up (Plánovač, Špajza, Tesco mapa)
+- GET  /api/ha-inventory         -> Živý JSON pre HA rest senzor (sensor.spajza_zasoby)
+- GET  /api/inventory            -> Celý stav špajze
+- POST /api/inventory/update     -> Úprava / pridanie položky v špajzi
+- POST /api/inventory/delete     -> Odstránenie položky zo špajze
+- GET  /api/draft-plan           -> Aktuálny návrh 8-dňového plánu
+- POST /api/plan/propose         -> Vygeneruje nový 8-dňový návrh
+- POST /api/plan/swap            -> Vymení 1 blok v návrhu za iný vhodný recept
+- POST /api/plan/apply           -> Zapíše návrh do Mealie (s recipeScale) + voliteľne do Tesco Nákup
+- GET  /api/tesco-map            -> Zoznam mapovaných Tesco produktov
+- POST /api/tesco-map/update     -> Uloží / upraví produkt v tesco_map.json
+- GET  /api/cart-plan            -> Vygeneruje aktuálny tesco_cart_plan.json pre Chrome rozšírenie
+- POST /api/nutrition/recalc     -> Prepočíta a zapíše kalórie do Mealie
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import random
+import sys
+import traceback
+from datetime import date, timedelta
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from inventory import (
+    apply_daily_consumption,
+    build_ha_payload,
+    export_for_ha,
+    load_inventory,
+    normalize_key,
+    save_inventory,
+    set_pantry_stock,
+)
+from mealie_client import MealieClient, PROJECT_ROOT, load_env
+from nutrition_calc import apply_nutrition, calculate_all, extract_recipes
+from planner import (
+    DEFAULT_DRAFT_PATH,
+    apply_plan,
+    is_excluded_recipe,
+    is_weekend_only_recipe,
+    load_rules,
+    propose_plan,
+    weighted_sample_without_replacement,
+)
+from shopping_prep import TESCO_MAP_PATH, build_cart_plan
+
+WEB_INDEX_PATH = PROJECT_ROOT / "web" / "index.html"
+
+
+def _load_tesco_map() -> dict[str, Any]:
+    if not TESCO_MAP_PATH.exists():
+        return {"description": "Tesco mapovanie", "items": {}}
+    return json.loads(TESCO_MAP_PATH.read_text(encoding="utf-8"))
+
+
+def _save_tesco_map(data: dict[str, Any]) -> None:
+    TESCO_MAP_PATH.parent.mkdir(parents=True, exist_ok=True)
+    TESCO_MAP_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _swap_block_in_draft(entry_type: str, block_index: float) -> dict[str, Any]:
+    if not DEFAULT_DRAFT_PATH.exists():
+        raise FileNotFoundError("Najprv vygeneruj návrh plánu.")
+
+    draft = json.loads(DEFAULT_DRAFT_PATH.read_text(encoding="utf-8"))
+    rules = load_rules()
+    client = MealieClient()
+    all_recipes = client.get_recipes()
+
+    target_block = next(
+        (
+            b
+            for b in draft.get("blocks", [])
+            if b.get("entry_type") == entry_type and float(b.get("block_index", -1)) == float(block_index)
+        ),
+        None,
+    )
+    if not target_block:
+        raise ValueError(f"Blok {entry_type} #{block_index} sa nenašiel.")
+
+    slot_cfg = next((s for s in rules["slots"] if s["entry_type"] == entry_type), None)
+    cat_key = (slot_cfg["category_name"] if slot_cfg else "").strip().lower()
+
+    block_dates = [date.fromisoformat(d["date"]) for d in target_block["days"]]
+    is_weekend = any(d.weekday() in (5, 6) for d in block_dates)
+    used_ids = {b.get("recipe_id") for b in draft.get("blocks", []) if b.get("recipe_id")}
+
+    candidates = []
+    for r in all_recipes:
+        cats = [(c.get("name") or "").strip().lower() for c in (r.get("recipeCategory") or [])]
+        if cat_key in cats and not is_excluded_recipe(r, rules):
+            if is_weekend or not is_weekend_only_recipe(r, rules):
+                if r["id"] not in used_ids:
+                    candidates.append(r)
+
+    if not candidates:
+        raise ValueError("Žiadny ďalší voľný recept v tejto kategórii.")
+
+    rng = random.Random()
+    picked = weighted_sample_without_replacement(candidates, rules, rng)[0]
+    servings = float(picked.get("recipeServings") or 1.0) or 1.0
+    target_block["recipe_id"] = picked["id"]
+    target_block["recipe_slug"] = picked["slug"]
+    target_block["recipe_name"] = picked["name"]
+    target_block["recipe_servings"] = servings
+    target_block["shopping_scale_factor"] = round(float(target_block["total_portions"]) / servings, 2)
+
+    DEFAULT_DRAFT_PATH.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
+    return draft
+
+
+class MealieTescoHandler(BaseHTTPRequestHandler):
+    server_version = "MealieTesco/1.0"
+
+    def _send_cors_headers(self) -> None:
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def _send_json(self, data: Any, status: int = HTTPStatus.OK) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self._send_cors_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_html(self, html: str, status: int = HTTPStatus.OK) -> None:
+        body = html.encode("utf-8")
+        self.send_response(status)
+        self._send_cors_headers()
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length).decode("utf-8")
+        return json.loads(raw) if raw.strip() else {}
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(HTTPStatus.NO_CONTENT)
+        self._send_cors_headers()
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        path = urlparse(self.path).path
+        try:
+            if path in ("/", "/index.html"):
+                if not WEB_INDEX_PATH.exists():
+                    self._send_html("<h1>Chýba web/index.html</h1>", HTTPStatus.NOT_FOUND)
+                    return
+                self._send_html(WEB_INDEX_PATH.read_text(encoding="utf-8"))
+                return
+
+            if path == "/api/health":
+                self._send_json({"status": "ok"})
+                return
+
+            if path == "/api/ha-inventory":
+                inv = load_inventory()
+                if apply_daily_consumption(inv):
+                    save_inventory(inv)
+                self._send_json(build_ha_payload(inv))
+                return
+
+            if path == "/api/inventory":
+                inv = load_inventory()
+                if apply_daily_consumption(inv):
+                    save_inventory(inv)
+                self._send_json(inv)
+                return
+
+            if path == "/api/draft-plan":
+                if not DEFAULT_DRAFT_PATH.exists():
+                    self._send_json({"blocks": []})
+                    return
+                self._send_json(json.loads(DEFAULT_DRAFT_PATH.read_text(encoding="utf-8")))
+                return
+
+            if path == "/api/tesco-map":
+                self._send_json(_load_tesco_map())
+                return
+
+            if path == "/api/cart-plan":
+                client = MealieClient()
+                plan = build_cart_plan(client)
+                self._send_json(plan)
+                return
+
+            self._send_json({"error": f"Neznámy endpoint: {path}"}, HTTPStatus.NOT_FOUND)
+        except Exception as exc:
+            traceback.print_exc()
+            self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+    def do_POST(self) -> None:
+        path = urlparse(self.path).path
+        try:
+            body = self._read_json_body()
+
+            if path == "/api/inventory/update":
+                inv = load_inventory()
+                apply_daily_consumption(inv)
+                name = (body.get("name") or "").strip()
+                if not name:
+                    self._send_json({"error": "Chýba názov položky"}, HTTPStatus.BAD_REQUEST)
+                    return
+                qty = float(body.get("quantity", 0))
+                unit = (body.get("unit") or "g").strip()
+                low = body.get("low_threshold")
+                daily = body.get("daily_consumption")
+                set_pantry_stock(
+                    inv,
+                    name,
+                    qty,
+                    unit,
+                    low_threshold=float(low) if low not in (None, "") else None,
+                    daily_consumption=int(daily) if daily not in (None, "") else None,
+                )
+                save_inventory(inv)
+                export_for_ha(inv, write_smb=False)
+                self._send_json({"ok": True, "inventory": inv})
+                return
+
+            if path == "/api/inventory/delete":
+                inv = load_inventory()
+                key = normalize_key(body.get("key") or body.get("name") or "")
+                inv.get("pantry_stock", {}).pop(key, None)
+                save_inventory(inv)
+                export_for_ha(inv, write_smb=False)
+                self._send_json({"ok": True, "inventory": inv})
+                return
+
+            if path == "/api/plan/propose":
+                client = MealieClient()
+                start_str = body.get("start_date")
+                start_dt = date.fromisoformat(start_str) if start_str else (date.today() + timedelta(days=1))
+                days = int(body.get("days") or 8)
+                draft = propose_plan(client, start_date=start_dt, days=days)
+                self._send_json({"ok": True, "draft": draft})
+                return
+
+            if path == "/api/plan/swap":
+                entry_type = body.get("entry_type")
+                block_index = body.get("block_index")
+                draft = _swap_block_in_draft(entry_type, block_index)
+                self._send_json({"ok": True, "draft": draft})
+                return
+
+            if path == "/api/plan/apply":
+                client = MealieClient()
+                push_shopping = bool(body.get("push_shopping", True))
+                overwrite = bool(body.get("overwrite", True))
+                apply_plan(client, push_shopping=push_shopping, overwrite=overwrite)
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/tesco-map/update":
+                data = _load_tesco_map()
+                key = normalize_key(body.get("key") or body.get("name") or "")
+                if not key:
+                    self._send_json({"error": "Chýba kľúč položky"}, HTTPStatus.BAD_REQUEST)
+                    return
+                entry = data.setdefault("items", {}).get(key, {})
+                for field in (
+                    "product_name",
+                    "tesco_url",
+                    "alt_tesco_url",
+                    "search_query",
+                    "mode",
+                    "package_size",
+                    "package_unit",
+                    "skip_if_out_of_stock",
+                    "must_include_any",
+                    "must_exclude",
+                ):
+                    if field in body:
+                        entry[field] = body[field]
+                data["items"][key] = entry
+                _save_tesco_map(data)
+                self._send_json({"ok": True, "key": key, "entry": entry})
+                return
+
+            if path == "/api/nutrition/recalc":
+                client = MealieClient()
+                recipes = extract_recipes(client)
+                report = calculate_all(recipes)
+                apply_nutrition(client, report)
+                self._send_json(
+                    {
+                        "ok": True,
+                        "total_recipes": report["total_recipes"],
+                        "missing_foods": report["missing_foods"],
+                    }
+                )
+                return
+
+            self._send_json({"error": f"Neznámy endpoint: {path}"}, HTTPStatus.NOT_FOUND)
+        except Exception as exc:
+            traceback.print_exc()
+            self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        sys.stdout.write(f"[MealieTesco] {self.address_string()} - {format % args}\n")
+        sys.stdout.flush()
+
+
+def main() -> None:
+    load_env()
+    host = os.environ.get("SERVER_HOST", "0.0.0.0")
+    port = int(os.environ.get("SERVER_PORT", "8765"))
+    httpd = ThreadingHTTPServer((host, port), MealieTescoHandler)
+    print(f"Mealie-Tesco server beží na http://{host}:{port}")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nServer zastavený.")
+
+
+if __name__ == "__main__":
+    main()

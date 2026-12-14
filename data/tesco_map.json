@@ -1,0 +1,315 @@
+{
+  "description": "Mapovanie surovín z Mealie a ručných položiek na obľúbené produkty v Tesco Online (potravinydomov.itesco.sk).",
+  "items": {
+    "mlieko polotucne": {
+      "product_name": "Tesco Mlieko UHT polotučné 1,5 % 1 l",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/214763313",
+      "package_size": 1000,
+      "package_unit": "ml",
+      "bulk_restock_packages": 12
+    },
+    "slepacie vajce": {
+      "product_name": "Ovogal Farm Vajcia z podstielkového chovu M a L 10 ks",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/216335242",
+      "package_size": 10,
+      "package_unit": "ks"
+    },
+    "cottage cheese": {
+      "product_name": "Tesco Cottage Cheese 200 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/213375371",
+      "package_size": 200,
+      "package_unit": "g"
+    },
+    "feta syr": {
+      "product_name": "Tesco Feta 200 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/220306667",
+      "package_size": 1,
+      "package_unit": "ks"
+    },
+    "mozzarella light": {
+      "product_name": "Tesco Mozzarella Light 125 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/220294969",
+      "package_size": 125,
+      "package_unit": "g"
+    },
+    "tvaroh jemny odtucneny": {
+      "product_name": "Tesco Tvaroh odtučnený 250 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/215801236",
+      "package_size": 250,
+      "package_unit": "g"
+    },
+    "leerdammer lightlife": {
+      "product_name": "Tesco Polotvrdý zrejúci polotučný syr plátky 30% 100 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/220177813",
+      "package_size": 100,
+      "package_unit": "g"
+    },
+    "tesco polotvrdy zrejuci polotucny syr platky 30%": {
+      "product_name": "Tesco Polotvrdý zrejúci polotučný syr plátky 30% 100 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/220177813",
+      "package_size": 100,
+      "package_unit": "g"
+    },
+    "grecky jogurt 0% tuku": {
+      "product_name": "Milko Jogurt biely odtučnený 1 kg",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/220309061",
+      "package_size": 1000,
+      "package_unit": "g"
+    },
+    "kuracie prsia": {
+      "product_name": "EU Poultry Kuracie rezne čerstvé rodinné balenie 1,5 kg",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/220243588",
+      "package_size": 1500,
+      "package_unit": "g"
+    },
+    "kuracia prsna sunka 92%": {
+      "product_name": "Tesco Kuracia prsná šunka 100 g (92 %)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/111270840",
+      "package_size": 100,
+      "package_unit": "g"
+    },
+    "steak z hovadzej svieckovej": {
+      "product_name": "Tesco Hovädzie mäso na guláš 400 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/216085529",
+      "alt_product_name": "Tesco Hovädzia falošná sviečková z pleca",
+      "alt_tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/220308956",
+      "package_size": 400,
+      "package_unit": "g"
+    },
+    "morcacie mlete max. 7% tuku": {
+      "product_name": "Tesco Mleté morčacie mäso 100% 500 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/121482425",
+      "package_size": 500,
+      "package_unit": "g"
+    },
+    "toustovy chlieb celozrnny": {
+      "product_name": "Tesco Toastový chlieb celozrnný 500 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/220280395",
+      "package_size": 500,
+      "package_unit": "g"
+    },
+    "tortilla wrap mini": {
+      "product_name": "Tesco Placky tortilla s ľanovými semenami a semenami šalvie aztéckej 250 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/100429154",
+      "package_size": 250,
+      "package_unit": "g"
+    },
+    "tesco placky tortilla s lanovymi semenami a semenami salvie azteckej": {
+      "product_name": "Tesco Placky tortilla s ľanovými semenami a semenami šalvie aztéckej 250 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/100429154",
+      "package_size": 250,
+      "package_unit": "g"
+    },
+    "kornbageta": {
+      "product_name": "Kornbageta 115 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/120750980",
+      "package_size": 115,
+      "package_unit": "g"
+    },
+    "kaiserka cerealna": {
+      "product_name": "Kajzerka cereálna 60 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/214090044",
+      "package_size": 60,
+      "package_unit": "g"
+    },
+    "ryzove chlebiky": {
+      "product_name": "Racio Chlebíčky ryžové 130 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206341239",
+      "package_size": 130,
+      "package_unit": "g"
+    },
+    "mrazeny banan": {
+      "product_name": "Banány voľné",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206555926",
+      "package_size": 140,
+      "package_unit": "g"
+    },
+    "ananas": {
+      "product_name": "Giana Ananás kúsky v sladkom náleve 565 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/210297263",
+      "package_size": 340,
+      "package_unit": "g"
+    },
+    "kiwi": {
+      "product_name": "Kiwi ks",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206557531",
+      "package_size": 85,
+      "package_unit": "g"
+    },
+    "hruska": {
+      "product_name": "Hrušky zelené ukladané",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206557005",
+      "package_size": 160,
+      "package_unit": "g"
+    },
+    "cervena cibula": {
+      "product_name": "Cibuľa červená voľná",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206556244",
+      "package_size": 100,
+      "package_unit": "g"
+    },
+    "cervena repa": {
+      "product_name": "Repa červená voľná",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/207931705",
+      "package_size": 250,
+      "package_unit": "g"
+    },
+    "paradajky": {
+      "product_name": "Paradajky (cca 8–10 veľkých ks za týždeň, alebo 6 veľkých + 1× cherry)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/120500234",
+      "package_size": 900,
+      "package_unit": "g",
+      "max_packages": 1
+    },
+    "jablko": {
+      "product_name": "Jablká Gala ukladané",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206634041",
+      "package_size": 1,
+      "package_unit": "ks"
+    },
+    "zemiaky": {
+      "product_name": "Zemiaky voľné (206711681, po kusoch ~150 g/ks)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206711681",
+      "package_size": 150,
+      "package_unit": "g"
+    },
+    "ladovy salat": {
+      "product_name": "Tesco Ľadový šalát",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206558996",
+      "package_size": 500,
+      "package_unit": "g"
+    },
+    "pekingska kapusta": {
+      "product_name": "Kapusta pekingská voľná",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206557272",
+      "package_size": 500,
+      "package_unit": "g"
+    },
+    "uhorka salatova": {
+      "product_name": "Uhorka šalátová ks (ak nie je, skipnúť — nekupovať bio)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/213968665",
+      "alt_tesco_url": null,
+      "skip_if_out_of_stock": true,
+      "package_size": 350,
+      "package_unit": "g"
+    },
+    "giana broskyne lupane polene v sladkom naleve": {
+      "product_name": "Giana Broskyne lúpané polené v sladkom náleve 820 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/210297324",
+      "package_size": 480,
+      "package_unit": "g"
+    },
+    "tuniak v konzerve vo vl. stave": {
+      "product_name": "Tuniak vo vlastnej šťave (podľa ceny: 100758643 alebo 105006739)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/100758643",
+      "alt_tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/105006739",
+      "choose_cheaper_between_primary_and_alt": true,
+      "package_size": 130,
+      "package_unit": "g"
+    },
+    "ryza": {
+      "product_name": "Bask Ryža lúpaná guľatozrnná 1 kg",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206320265",
+      "package_size": 1000,
+      "package_unit": "g"
+    },
+    "spagety": {
+      "product_name": "Hearty Food Co. Špagety 500 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/215975548",
+      "package_size": 500,
+      "package_unit": "g"
+    },
+    "cestoviny": {
+      "product_name": "Hearty Food Co. Špagety 500 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/215975548",
+      "package_size": 500,
+      "package_unit": "g"
+    },
+    "lunter bolonska omacka": {
+      "product_name": "LUNTER Quick Creations tofu Bolonská 190 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/105006966",
+      "package_size": 190,
+      "package_unit": "g"
+    },
+    "lunter mexicka natierka": {
+      "product_name": "Lunter mexická nátierka v črievku (220314108)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/220314108",
+      "package_size": 100,
+      "package_unit": "g"
+    },
+    "kukurica z konzervy": {
+      "product_name": "Mrazená kukurica (100579699)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/100579699",
+      "package_size": 450,
+      "package_unit": "g"
+    },
+    "red kidney fazula z konzervy": {
+      "product_name": "Červená fazuľa (100241328)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/100241328",
+      "package_size": 250,
+      "package_unit": "g"
+    },
+    "hrasok z konzervy": {
+      "product_name": "Hrášok z konzervy (100539112)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/100539112",
+      "alt_tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/100579741",
+      "package_size": 265,
+      "package_unit": "g"
+    },
+    "mrazeny hrasok": {
+      "product_name": "Tesco Zelený hrášok mrazený 450 g (100579741)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/100579741",
+      "package_size": 450,
+      "package_unit": "g"
+    },
+    "kecup": {
+      "product_name": "Stockwell & Co. Kečup jemný 1 kg",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/100775909",
+      "package_size": 1000,
+      "package_unit": "g"
+    },
+    "kysle uhorky": {
+      "product_name": "Zavárané uhorky (213905677)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/213905677",
+      "package_size": 1,
+      "package_unit": "ks"
+    },
+    "caj": {
+      "product_name": "Mistral Baza ovocný čaj 40 g",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/121150525",
+      "package_size": 1,
+      "package_unit": "ks"
+    },
+    "domestos": {
+      "product_name": "Domestos Extended Power Pine 750 ml",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/210352757",
+      "package_size": 1,
+      "package_unit": "ks"
+    },
+    "cif": {
+      "product_name": "Cif Krém Original (vždy biely, nie citrónový)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206210955",
+      "package_size": 1,
+      "package_unit": "ks"
+    },
+    "koleso servitok": {
+      "product_name": "Kuchynské utierky veľký kotúč (105001723)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/105001723",
+      "package_size": 1,
+      "package_unit": "ks"
+    },
+    "mrazeny karfiol": {
+      "product_name": "Mrazený karfiol (100579745)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/100579745",
+      "package_size": 450,
+      "package_unit": "g"
+    },
+    "uhorka zavarana": {
+      "product_name": "Zavárané uhorky (213905677)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/213905677",
+      "package_size": 330,
+      "package_unit": "g"
+    }
+  },
+  "price_policy": "Vždy uprednostniť najlepší pomer cena/výkon (jednotková cena €/kg alebo €/l)."
+}
