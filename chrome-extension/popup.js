@@ -1,10 +1,25 @@
+async function checkExtensionVersion(serverUrl) {
+  const localVer = chrome.runtime.getManifest().version;
+  const verEl = document.getElementById("extVer");
+  if (verEl) verEl.textContent = `v${localVer}`;
+  if (!serverUrl) return;
+  try {
+    const res = await fetch(`${serverUrl.replace(/\/+$/, "")}/api/version`);
+    const info = await res.json();
+    const remoteVer = info.extension_version;
+    const banner = document.getElementById("updateBanner");
+    if (remoteVer && remoteVer !== localVer && banner) {
+      banner.style.display = "block";
+      banner.innerHTML = `⬆️ Nová verzia <b>v${remoteVer}</b> (máš v${localVer}) — <a href="${serverUrl.replace(/\/+$/, "")}/api/extension.zip" target="_blank" style="color:#ffc94d;font-weight:700;">Stiahnuť .zip</a>`;
+    }
+  } catch (_) {}
+}
+
 async function initQueueIfEmpty() {
   const data = await chrome.storage.local.get(["queue", "results", "currentIndex", "statusText", "serverUrl"]);
-  if (data.serverUrl) {
-    document.getElementById("serverUrl").value = data.serverUrl;
-  } else {
-    document.getElementById("serverUrl").value = "http://192.168.100.120:8765";
-  }
+  const srv = data.serverUrl || "https://planovac.tyvymysli.eu";
+  document.getElementById("serverUrl").value = srv;
+  checkExtensionVersion(srv);
   if (!data.queue || data.queue.length === 0) {
     await chrome.storage.local.set({
       queue: DEFAULT_TODAY_QUEUE,

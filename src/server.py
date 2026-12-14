@@ -172,6 +172,14 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                 self._send_json({"status": "ok"})
                 return
 
+            if path == "/api/version":
+                manifest_path = PROJECT_ROOT / "chrome-extension" / "manifest.json"
+                ext_ver = "0.0.0"
+                if manifest_path.exists():
+                    ext_ver = json.loads(manifest_path.read_text(encoding="utf-8")).get("version", "0.0.0")
+                self._send_json({"extension_version": ext_ver})
+                return
+
             if path == "/api/ha-inventory":
                 inv = load_inventory()
                 if apply_daily_consumption(inv):
