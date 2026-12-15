@@ -1,0 +1,362 @@
+"""
+Správa živého aktuálneho jedálnička v Mealie (záložka 'Aktuálny plán'):
+- načítanie naplánovaných jedál z Mealie (dnes až +10 dní) vrátane kontroly čerstvosti surovín
+- posun jedla o +1 deň (Obaja / Len Miško / Len Alica)
+- kontrola dátumu spotreby (mäso, pečivo, zelenina...) PRED potvrdením posunu
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Any
+
+from inventory import (
+    estimate_shelf_life_days,
+    load_inventory,
+    normalize_key,
+)
+from mealie_client import MealieClient
+from tesco_email import _trigger_ha_entity_refresh
+
+SLOT_ORDER = {"breakfast": 0, "lunch": 1, "dinner": 2, "side": 3}
+SLOT_LABELS = {
+    "breakfast": "Raňajky",
+    "lunch": "Obed",
+    "dinner": "Večera",
+    "side": "Snack",
+}
+SK_WEEKDAYS = ["Po", "Ut", "St", "Št", "Pi", "So", "Ne"]
+
+
+def _fmt_sk_date(iso_str: str) -> str:
+    try:
+        d = date.fromisoformat(iso_str)
+        return f"{d.day}.{d.month}."
+    except ValueError:
+        return iso_str
+
+
+def _pantry_expiry_lookup(inv: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Vráti mapu normalizovaný_kľúč -> {name, expires_at, frozen, quantity, unit}."""
+    out: dict[str, dict[str, Any]] = {}
+    for key, item in inv.get("pantry_stock", {}).items():
+        if float(item.get("quantity", 0)) <= 0:
+            continue
+        exp = item.get("expires_at")
+        if not exp and not item.get("frozen"):
+            shelf = estimate_shelf_life_days(key)
+            if shelf and item.get("last_updated"):
+                try:
+                    exp = (date.fromisoformat(item["last_updated"]) + timedelta(days=shelf)).isoformat()
+                except ValueError:
+                    exp = None
+        if exp:
+            out[key] = {
+                "name": item.get("name", key),
+                "expires_at": exp,
+                "frozen": bool(item.get("frozen")),
+                "quantity": item.get("quantity", 0),
+                "unit": item.get("unit", ""),
+            }
+    return out
+
+
+def _get_recipe_perishables(
+    recipe: dict[str, Any],
+    meal_date: date,
+    expiry_map: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Nájde krátkotrvanlivé suroviny v recepte a porovná ich s dátumom varenia."""
+    today = date.today()
+    found: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    for ing in recipe.get("recipeIngredient") or []:
+        food = ing.get("food") or {}
+        food_name = (food.get("name") or "").split("ALT:")[0].strip()
+        if not food_name:
+            continue
+        k = normalize_key(food_name)
+        if k in seen:
+            continue
+
+        # Hľadaj presný kľúč alebo podreťazec v expiry_map
+        matched = expiry_map.get(k)
+        if not matched:
+            for pk, pval in expiry_map.items():
+                if pk in k or k in pk:
+                    matched = pval
+                    break
+        if not matched or matched.get("frozen"):
+            continue
+
+        exp_dt = date.fromisoformat(matched["expires_at"])
+        days_left = (exp_dt - today).days
+        days_after_expiry = (meal_date - exp_dt).days
+        # Zaujímajú nás len suroviny s krátkou spotrebou (<= 10 dní alebo už po/na hrane)
+        if days_left <= 10 or days_after_expiry >= 0:
+            seen.add(k)
+            found.append(
+                {
+                    "key": k,
+                    "name": matched["name"],
+                    "expires_at": matched["expires_at"],
+                    "expires_label": _fmt_sk_date(matched["expires_at"]),
+                    "days_left": days_left,
+                    "days_after_expiry_on_meal": days_after_expiry,
+                }
+            )
+    found.sort(key=lambda x: x["expires_at"])
+    return found
+
+
+def get_live_mealplan(
+    client: MealieClient,
+    start_date: date | None = None,
+    days: int = 10,
+) -> dict[str, Any]:
+    start = start_date or date.today()
+    end = start + timedelta(days=max(1, days - 1))
+    items = client.get_mealplans(start, end)
+    inv = load_inventory()
+    expiry_map = _pantry_expiry_lookup(inv)
+
+    recipe_cache: dict[str, dict[str, Any]] = {}
+    entries: list[dict[str, Any]] = []
+
+    for it in items:
+        d_str = it.get("date")
+        if not d_str:
+            continue
+        d_obj = date.fromisoformat(d_str)
+        e_type = it.get("entryType") or "dinner"
+        recipe_summary = it.get("recipe") or {}
+        slug = recipe_summary.get("slug")
+        recipe_name = recipe_summary.get("name") or it.get("title") or it.get("text") or "(Poznámka)"
+
+        perishables: list[dict[str, Any]] = []
+        if slug:
+            if slug not in recipe_cache:
+                try:
+                    recipe_cache[slug] = client.get_recipe(slug)
+                except Exception:
+                    recipe_cache[slug] = {}
+            if recipe_cache[slug]:
+                perishables = _get_recipe_perishables(recipe_cache[slug], d_obj, expiry_map)
+
+        entries.append(
+            {
+                "id": it.get("id"),
+                "date": d_str,
+                "date_label": _fmt_sk_date(d_str),
+                "weekday": SK_WEEKDAYS[d_obj.weekday()],
+                "entry_type": e_type,
+                "slot_label": SLOT_LABELS.get(e_type, e_type),
+                "recipe_id": it.get("recipeId") or recipe_summary.get("id"),
+                "recipe_slug": slug,
+                "recipe_name": recipe_name,
+                "title": it.get("title") or "",
+                "text": it.get("text") or "",
+                "recipe_scale": float(it.get("recipeScale") or 1.0),
+                "perishables": perishables,
+            }
+        )
+
+    entries.sort(key=lambda e: (e["date"], SLOT_ORDER.get(e["entry_type"], 9)))
+    return {
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "entries": entries,
+    }
+
+
+def preview_shift_meal(
+    client: MealieClient,
+    start_date_str: str,
+    entry_type: str,
+    shift_days: int = 1,
+    mode: str = "both",
+) -> dict[str, Any]:
+    """
+    Vypočíta náhľad posunu jedla + skontroluje trvanlivosť všetkých dotknutých surovín.
+    mode:
+      - 'both'  -> posunie všetky jedlá daného slotu od start_date_str o +shift_days
+      - 'misko' -> Miško nejedol (2 porcie), pridá zvyšok pre Miška na zajtra bez rozbitia týždňa
+      - 'alica' -> Alica nejedla (1 porcia), pridá zvyšok pre Alicu na zajtra
+    """
+    start_dt = date.fromisoformat(start_date_str)
+    end_dt = start_dt + timedelta(days=12)
+    all_items = client.get_mealplans(start_dt, end_dt)
+    slot_items = [
+        it for it in all_items
+        if it.get("entryType") == entry_type and (it.get("date") or "") >= start_date_str
+    ]
+    slot_items.sort(key=lambda it: it.get("date") or "")
+
+    inv = load_inventory()
+    expiry_map = _pantry_expiry_lookup(inv)
+    recipe_cache: dict[str, dict[str, Any]] = {}
+
+    warnings: list[dict[str, Any]] = []
+    changes: list[dict[str, Any]] = []
+
+    if shift_days > 2:
+        warnings.append(
+            {
+                "severity": "warn",
+                "message": f"Posúvaš jedlá o {shift_days} dni — pri dlhšom posune skontroluj čerstvosť všetkých potravín v chladničke.",
+            }
+        )
+
+    if mode in ("misko", "alica"):
+        target = next((it for it in slot_items if it.get("date") == start_date_str), None)
+        if not target:
+            raise ValueError(f"Pre {start_date_str} ({SLOT_LABELS.get(entry_type, entry_type)}) sa nenašlo žiadne jedlo.")
+        recipe_summary = target.get("recipe") or {}
+        r_name = recipe_summary.get("name") or target.get("title") or "Jedlo"
+        who = "Miško (2 porcie)" if mode == "misko" else "Alica (1 porcia)"
+        next_day = (start_dt + timedelta(days=shift_days)).isoformat()
+        changes.append(
+            {
+                "action": "leftover",
+                "recipe_name": r_name,
+                "from_date": start_date_str,
+                "to_date": next_day,
+                "summary": f"Pridá poznámku na {_fmt_sk_date(next_day)}: Zvyšok – {who}: {r_name}",
+            }
+        )
+        slug = recipe_summary.get("slug")
+        if slug:
+            rec = client.get_recipe(slug)
+            for per in _get_recipe_perishables(rec, date.fromisoformat(next_day), expiry_map):
+                if per["days_after_expiry_on_meal"] > 0:
+                    warnings.append(
+                        {
+                            "severity": "danger",
+                            "message": f"⚠️ {per['name']} (spotreba do {per['expires_label']}) by bolo na {_fmt_sk_date(next_day)} po termíne — radšej zamraz alebo zjedz skôr!",
+                        }
+                    )
+        return {
+            "mode": mode,
+            "entry_type": entry_type,
+            "slot_label": SLOT_LABELS.get(entry_type, entry_type),
+            "start_date": start_date_str,
+            "shift_days": shift_days,
+            "changes": changes,
+            "warnings": warnings,
+        }
+
+    # mode == 'both': posuň celý reťazec slotu o +shift_days
+    if not slot_items:
+        raise ValueError(f"Od {start_date_str} sa pre {SLOT_LABELS.get(entry_type, entry_type)} nenašli žiadne naplánované jedlá.")
+
+    for it in slot_items:
+        old_dt = date.fromisoformat(it["date"])
+        new_dt = old_dt + timedelta(days=shift_days)
+        recipe_summary = it.get("recipe") or {}
+        r_name = recipe_summary.get("name") or it.get("title") or "(Poznámka)"
+        slug = recipe_summary.get("slug")
+
+        changes.append(
+            {
+                "action": "shift",
+                "id": it.get("id"),
+                "recipe_id": it.get("recipeId") or recipe_summary.get("id"),
+                "recipe_name": r_name,
+                "recipe_scale": float(it.get("recipeScale") or 1.0),
+                "title": it.get("title") or "",
+                "text": it.get("text") or "",
+                "from_date": old_dt.isoformat(),
+                "to_date": new_dt.isoformat(),
+                "summary": f"{r_name}: {_fmt_sk_date(old_dt.isoformat())} → {_fmt_sk_date(new_dt.isoformat())}",
+            }
+        )
+
+        if slug:
+            if slug not in recipe_cache:
+                try:
+                    recipe_cache[slug] = client.get_recipe(slug)
+                except Exception:
+                    recipe_cache[slug] = {}
+            if recipe_cache[slug]:
+                for per in _get_recipe_perishables(recipe_cache[slug], new_dt, expiry_map):
+                    if per["days_after_expiry_on_meal"] > 0:
+                        warnings.append(
+                            {
+                                "severity": "danger",
+                                "message": f"⚠️ {per['name']} (spotreba do {per['expires_label']}) v recepte „{r_name}“ sa posúva na {_fmt_sk_date(new_dt.isoformat())} (+{per['days_after_expiry_on_meal']} d po termíne) — zamraz alebo neposúvaj!",
+                            }
+                        )
+                    elif per["days_after_expiry_on_meal"] == 0:
+                        warnings.append(
+                            {
+                                "severity": "warn",
+                                "message": f"⏳ {per['name']} (spotreba do {per['expires_label']}) v recepte „{r_name}“ bude na {_fmt_sk_date(new_dt.isoformat())} na hrane čerstvosti.",
+                            }
+                        )
+
+    return {
+        "mode": "both",
+        "entry_type": entry_type,
+        "slot_label": SLOT_LABELS.get(entry_type, entry_type),
+        "start_date": start_date_str,
+        "shift_days": shift_days,
+        "changes": changes,
+        "warnings": warnings,
+    }
+
+
+def apply_shift_meal(
+    client: MealieClient,
+    start_date_str: str,
+    entry_type: str,
+    shift_days: int = 1,
+    mode: str = "both",
+    skip_note: str = "Mimo plánu",
+) -> dict[str, Any]:
+    preview = preview_shift_meal(client, start_date_str, entry_type, shift_days=shift_days, mode=mode)
+
+    if mode in ("misko", "alica"):
+        ch = preview["changes"][0]
+        who = "Miško (2p)" if mode == "misko" else "Alica (1p)"
+        client.create_mealplan(
+            plan_date=ch["to_date"],
+            entry_type=entry_type,
+            recipe_id=None,
+            title=f"Zvyšok – {who}: {ch['recipe_name']}",
+            text=f"Presunuté z {_fmt_sk_date(start_date_str)} ({skip_note})",
+            recipe_scale=1.0,
+        )
+        _trigger_ha_entity_refresh()
+        return {"ok": True, "mode": mode, "moved_count": 1, "warnings": preview["warnings"]}
+
+    # mode == 'both': zmaž pôvodné a zapíš na nové dátumy (od posledného, aby nevznikali duplicity)
+    for ch in reversed(preview["changes"]):
+        if ch.get("id") is not None:
+            client.delete_mealplan(ch["id"])
+        client.create_mealplan(
+            plan_date=ch["to_date"],
+            entry_type=entry_type,
+            recipe_id=ch.get("recipe_id"),
+            title=ch.get("title") or "",
+            text=ch.get("text") or "",
+            recipe_scale=float(ch.get("recipe_scale") or 1.0),
+        )
+
+    if skip_note:
+        client.create_mealplan(
+            plan_date=start_date_str,
+            entry_type=entry_type,
+            recipe_id=None,
+            title=skip_note,
+            text=f"Posunuté o +{shift_days} d",
+            recipe_scale=1.0,
+        )
+
+    _trigger_ha_entity_refresh()
+    return {
+        "ok": True,
+        "mode": "both",
+        "moved_count": len(preview["changes"]),
+        "warnings": preview["warnings"],
+    }

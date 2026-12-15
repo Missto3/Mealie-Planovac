@@ -15,7 +15,7 @@ import argparse
 import json
 import sys
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -96,6 +96,52 @@ def save_inventory(inv: dict[str, Any]) -> None:
     INVENTORY_PATH.write_text(json.dumps(inv, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def estimate_shelf_life_days(name_or_key: str) -> int | None:
+    """
+    Odhadne trvanlivosť v dňoch od nákupu pre čerstvé potraviny.
+    Pre trvanlivé / mrazené / konzervy vracia None (bez krátkej expirácie).
+    """
+    k = normalize_key(name_or_key)
+    if not k:
+        return None
+    # Mrazené, konzervy a trvanlivé základy -> bez krátkej expirácie
+    long_life_tokens = (
+        "mrazen", "konzerv", "naleve", "zavar", "kysle uhorky", "uhorky 6-9",
+        "ryza", "cestovin", "spaget", "muka", "olej", "kecup", "horcic",
+        "sweet chilli", "whey", "kesu", "sosovic", "fazul", "tuniak",
+        "caj", "broskyn", "ananas", "mlieko", "vajc", "maslo", "puding",
+        "tortilla", "karfiol", "kukuric", "hrasok",
+    )
+    if any(t in k for t in long_life_tokens):
+        return None
+
+    # Čerstvé mäso a ryby: max 3 dni
+    if any(t in k for t in ("kuracie", "morcacie", "hovadz", "steak", "losos", "mlete")):
+        return 3
+    # Čerstvé pečivo: 2 dni
+    if any(t in k for t in ("kaiserka", "kajzerka", "kornbageta", "bageta", "rozok")):
+        return 2
+    # Šunka: 5 dní
+    if "sunka" in k:
+        return 5
+    # Toastový chlieb: 6 dní
+    if any(t in k for t in ("toustovy", "toastovy", "chlieb")):
+        return 6
+    # Listová zelenina / citlivé ovocie: 4 dni
+    if any(t in k for t in ("salat", "spenat", "rukola", "banan", "uhorka")):
+        return 4
+    # Ostatná čerstvá zelenina/ovocie: 6 dní
+    if any(t in k for t in ("kapusta", "paradajk", "hrusk", "kiwi")):
+        return 6
+    # Koreňová zelenina / jablká: 10 dní
+    if any(t in k for t in ("jablk", "repa", "cvikla", "cibul")):
+        return 10
+    # Čerstvé mliečne / tofu / nátierky: 7 dní
+    if any(t in k for t in ("jogurt", "cottage", "tvaroh", "mozzarella", "feta", "syr", "leerdammer", "natierk", "tofu", "bolonsk")):
+        return 7
+    return None
+
+
 def set_pantry_stock(
     inv: dict[str, Any],
     display_name: str,
@@ -103,6 +149,8 @@ def set_pantry_stock(
     unit: str,
     low_threshold: float | None = None,
     daily_consumption: int | None = None,
+    expires_at: str | None = None,
+    frozen: bool | None = None,
 ) -> dict[str, Any]:
     key = normalize_key(display_name)
     qty_base, unit_base = to_base_unit(quantity, unit)
@@ -114,6 +162,8 @@ def set_pantry_stock(
         threshold = 200 if unit_base in ("g", "ml") else 1
 
     daily = daily_consumption if daily_consumption is not None else existing.get("daily_consumption")
+    exp = expires_at if expires_at is not None else existing.get("expires_at")
+    is_frozen = frozen if frozen is not None else existing.get("frozen", False)
 
     entry: dict[str, Any] = {
         "name": existing.get("name") or display_name.strip(),
@@ -125,8 +175,24 @@ def set_pantry_stock(
     if daily and int(daily) > 0:
         entry["daily_consumption"] = int(daily)
         entry["last_daily_deducted"] = existing.get("last_daily_deducted") or date.today().isoformat()
+    if exp and entry["quantity"] > 0:
+        entry["expires_at"] = exp
+    if is_frozen and entry["quantity"] > 0:
+        entry["frozen"] = True
     inv["pantry_stock"][key] = entry
     return entry
+
+
+def freeze_pantry_item(inv: dict[str, Any], name_or_key: str) -> dict[str, Any] | None:
+    """Označí položku v špajzi ako zamrazenú (predĺži trvanlivosť o 60 dní)."""
+    key = normalize_key(name_or_key)
+    item = inv.get("pantry_stock", {}).get(key)
+    if not item:
+        return None
+    item["frozen"] = True
+    item["expires_at"] = (date.today() + timedelta(days=60)).isoformat()
+    item["last_updated"] = date.today().isoformat()
+    return item
 
 
 def apply_daily_consumption(inv: dict[str, Any]) -> bool:
@@ -153,14 +219,31 @@ def add_pantry_purchase(
     quantity: float,
     unit: str,
     low_threshold: float | None = None,
+    expires_at: str | None = None,
 ) -> dict[str, Any]:
     key = normalize_key(display_name)
     qty_base, unit_base = to_base_unit(quantity, unit)
     existing = inv.setdefault("pantry_stock", {}).get(key)
     if existing and existing.get("unit") == unit_base:
         new_qty = float(existing.get("quantity", 0.0)) + qty_base
-        return set_pantry_stock(inv, existing["name"], new_qty, unit_base, low_threshold)
-    return set_pantry_stock(inv, display_name, qty_base, unit_base, low_threshold)
+        return set_pantry_stock(
+            inv,
+            existing["name"],
+            new_qty,
+            unit_base,
+            low_threshold,
+            expires_at=expires_at,
+            frozen=False if expires_at else None,
+        )
+    return set_pantry_stock(
+        inv,
+        display_name,
+        qty_base,
+        unit_base,
+        low_threshold,
+        expires_at=expires_at,
+        frozen=False,
+    )
 
 
 def record_household_purchase(
@@ -260,6 +343,7 @@ def build_ha_payload(inv: dict[str, Any]) -> dict[str, Any]:
     today = date.today()
     low_stock: list[dict[str, Any]] = []
     ok_stock: list[dict[str, Any]] = []
+    expiring_soon: list[dict[str, Any]] = []
     household_due: list[dict[str, Any]] = []
     household_ok: list[dict[str, Any]] = []
 
@@ -274,10 +358,25 @@ def build_ha_payload(inv: dict[str, Any]) -> dict[str, Any]:
         }
         if item.get("daily_consumption"):
             record["daily_consumption"] = int(item["daily_consumption"])
+        if item.get("frozen"):
+            record["frozen"] = True
+        exp_str = item.get("expires_at")
+        if exp_str and qty > 0:
+            try:
+                days_left = (date.fromisoformat(exp_str) - today).days
+                record["expires_at"] = exp_str
+                record["days_left"] = days_left
+                if days_left <= 2 and not item.get("frozen"):
+                    expiring_soon.append(record)
+            except ValueError:
+                pass
         if low > 0 and qty <= low:
             low_stock.append(record)
         elif qty > 0 or low > 0:
             ok_stock.append(record)
+
+    expiring_soon.sort(key=lambda r: (r.get("days_left", 999), r["name"]))
+    ok_stock.sort(key=lambda r: (r.get("days_left", 999), r["name"]))
 
     for _, item in sorted(inv.get("household_cycles", {}).items(), key=lambda kv: kv[1]["name"]):
         last_str = item.get("last_purchased")
@@ -296,10 +395,11 @@ def build_ha_payload(inv: dict[str, Any]) -> dict[str, Any]:
         else:
             household_ok.append(rec)
 
-    attention_count = len(low_stock) + len(household_due)
+    attention_count = len(low_stock) + len(expiring_soon) + len(household_due)
     return {
         "updated_at": inv.get("updated_at") or datetime.now().isoformat(timespec="seconds"),
         "attention_count": attention_count,
+        "expiring_soon": expiring_soon,
         "low_stock": low_stock,
         "ok_stock": ok_stock,
         "household_due": household_due,

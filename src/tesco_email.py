@@ -22,7 +22,7 @@ import json
 import os
 import re
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from email.header import decode_header
 from html.parser import HTMLParser
 from pathlib import Path
@@ -30,6 +30,7 @@ from typing import Any
 
 from inventory import (
     add_pantry_purchase,
+    estimate_shelf_life_days,
     export_for_ha,
     load_inventory,
     normalize_key,
@@ -728,18 +729,27 @@ def apply_reconciliation(
     checked_off_mealie: list[str] = []
     mealie_errors: list[str] = []
 
+    delivery_date = (confirm_payload.get("order") or {}).get("delivery_date") or date.today().isoformat()
+    try:
+        base_dt = date.fromisoformat(delivery_date)
+    except ValueError:
+        base_dt = date.today()
+
     for p in confirm_payload.get("pantry_updates", []):
         if not p.get("approved", False):
             continue
         add_qty = float(p.get("add_qty") or 0)
         if add_qty <= 0:
             continue
+        shelf_days = estimate_shelf_life_days(p.get("key") or p.get("name") or "")
+        exp_str = (base_dt + timedelta(days=shelf_days)).isoformat() if shelf_days else None
         updated = add_pantry_purchase(
             inv,
             p["name"],
             add_qty,
             p["unit"],
             low_threshold=p.get("low_threshold"),
+            expires_at=exp_str,
         )
         applied_pantry.append(
             {
@@ -747,10 +757,10 @@ def apply_reconciliation(
                 "added": int(round(add_qty)),
                 "unit": updated["unit"],
                 "new_quantity": updated["quantity"],
+                "expires_at": updated.get("expires_at"),
             }
         )
 
-    delivery_date = (confirm_payload.get("order") or {}).get("delivery_date") or date.today().isoformat()
     for h in confirm_payload.get("household_cycles", []):
         if not h.get("approved", False):
             continue

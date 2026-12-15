@@ -122,14 +122,27 @@
 </head>
 <body>
   <div class="tabs">
-    <button class="tab-btn active" onclick="switchTab('planner', this)">📅 Plánovač (8 dní)</button>
+    <button class="tab-btn active" onclick="switchTab('live', this)">🍽️ Aktuálny plán</button>
+    <button class="tab-btn" onclick="switchTab('planner', this)">📅 Nový plán (8 dní)</button>
     <button class="tab-btn" onclick="switchTab('pantry', this)">📦 Špajza & Zásoby</button>
     <button class="tab-btn" onclick="switchTab('delivery', this)">📬 Doručenie</button>
     <button class="tab-btn" onclick="switchTab('tesco', this)">🛒 Tesco produkty</button>
   </div>
 
+  <!-- TAB 0: AKTUÁLNY PLÁN Z MEALIE -->
+  <div id="tab-live" class="panel active">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div class="muted">Živý jedálniček z Mealie (dnes až +10 dní) s kontrolou čerstvosti surovín</div>
+        <button class="secondary small" onclick="loadLivePlan()">🔄 Obnoviť</button>
+      </div>
+      <div id="shiftPreviewBox" style="display:none;background:rgba(255,201,77,0.08);border:1px solid var(--amber);border-radius:16px;padding:12px;margin-bottom:12px;"></div>
+      <div id="livePlanContainer" class="muted">Načítavam aktuálny jedálniček z Mealie…</div>
+    </div>
+  </div>
+
   <!-- TAB 1: PLÁNOVAČ -->
-  <div id="tab-planner" class="panel active">
+  <div id="tab-planner" class="panel">
     <div class="card">
       <div class="row">
         <label class="muted">Začiatok:</label>
@@ -207,6 +220,8 @@
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
       document.getElementById("tab-" + id).classList.add("active");
       btn.classList.add("active");
+      if (id === "live") loadLivePlan();
+      if (id === "planner") loadDraftPlan();
       if (id === "pantry") loadPantry();
       if (id === "delivery") loadDelivery();
       if (id === "tesco") loadTescoMap();
@@ -297,27 +312,69 @@
     async function loadPantry() {
       const inv = await api("/api/inventory");
       const el = document.getElementById("pantryContainer");
-      const entries = Object.entries(inv.pantry_stock || {}).sort((a, b) => a[1].name.localeCompare(b[1].name));
-      if (!entries.length) {
+      const todayMs = new Date(new Date().toISOString().slice(0, 10)).getTime();
+      const withDays = Object.entries(inv.pantry_stock || {}).map(([key, item]) => {
+        let daysLeft = 9999;
+        if (item.expires_at && item.quantity > 0 && !item.frozen) {
+          daysLeft = Math.round((new Date(item.expires_at).getTime() - todayMs) / 86400000);
+        }
+        return [key, item, daysLeft];
+      });
+      // Najprv čoskoro exspirujúce (<= 3 dni), potom podľa abecedy
+      withDays.sort((a, b) => {
+        const aUrg = a[2] <= 3 ? a[2] : 9999;
+        const bUrg = b[2] <= 3 ? b[2] : 9999;
+        if (aUrg !== bUrg) return aUrg - bUrg;
+        return a[1].name.localeCompare(b[1].name);
+      });
+      if (!withDays.length) {
         el.textContent = "Špajza je zatiaľ prázdna.";
         return;
       }
-      el.innerHTML = entries.map(([key, item]) => {
-        const isLow = item.quantity <= item.low_threshold;
+      el.innerHTML = withDays.map(([key, item, daysLeft]) => {
+        const isLow = item.low_threshold > 0 && item.quantity <= item.low_threshold;
         const step = item.unit === "ks" ? 1 : 100;
         const daily = item.daily_consumption ? ` · −${item.daily_consumption} ${item.unit}/deň` : "";
+        let expBadge = "";
+        if (item.frozen && item.quantity > 0) {
+          expBadge = ` <span class="muted">(🧊 zamrazené)</span>`;
+        } else if (item.expires_at && item.quantity > 0) {
+          const dParts = item.expires_at.split("-");
+          const skDate = `${Number(dParts[2])}.${Number(dParts[1])}.`;
+          if (daysLeft <= 1) {
+            expBadge = ` <span class="low">(⚠️ spotreba do ${skDate})</span>`;
+          } else if (daysLeft <= 3) {
+            expBadge = ` <span style="color:#ffc94d;font-weight:700;">(⏳ do ${skDate})</span>`;
+          } else {
+            expBadge = ` <span class="muted">(do ${skDate})</span>`;
+          }
+        }
+        const freezeBtn = (item.expires_at && !item.frozen && item.quantity > 0)
+          ? `<button class="secondary small" onclick="freezeStock('${key}', '${item.name.replace(/'/g, "\\'")}')">🧊</button>`
+          : "";
         return `
           <div class="stock-row">
             <div>
-              <div><b>${item.name}</b> <span class="${isLow ? 'low' : 'ok'}">${item.quantity} ${item.unit}</span></div>
-              <div class="muted">limit ${item.low_threshold} ${item.unit}${daily}</div>
+              <div><b>${item.name}</b> <span class="${isLow ? 'low' : 'ok'}">${item.quantity} ${item.unit}</span>${expBadge}</div>
+              <div class="muted">${item.low_threshold > 0 ? 'limit ' + item.low_threshold + ' ' + item.unit : 'čerstvá zásoba'}${daily}</div>
             </div>
             <div style="display:flex;gap:6px;">
-              <button class="secondary small" onclick="adjustStock('${item.name}', ${Math.max(0, item.quantity - step)}, '${item.unit}')">−${step}</button>
-              <button class="secondary small" onclick="adjustStock('${item.name}', ${item.quantity + step}, '${item.unit}')">+${step}</button>
+              ${freezeBtn}
+              <button class="secondary small" onclick="adjustStock('${item.name.replace(/'/g, "\\'")}', ${Math.max(0, item.quantity - step)}, '${item.unit}')">−${step}</button>
+              <button class="secondary small" onclick="adjustStock('${item.name.replace(/'/g, "\\'")}', ${item.quantity + step}, '${item.unit}')">+${step}</button>
             </div>
           </div>`;
       }).join("");
+    }
+
+    async function freezeStock(key, name) {
+      if (!confirm(`Označiť „${name}“ ako zamrazené? (Predĺži trvanlivosť o 60 dní)`)) return;
+      await api("/api/inventory/freeze", {
+        method: "POST",
+        body: JSON.stringify({ key })
+      });
+      loadPantry();
+      showToast(`🧊 ${name} označené ako zamrazené!`);
     }
 
     async function adjustStock(name, qty, unit) {
@@ -573,10 +630,115 @@
       }
     }
 
+    let pendingShiftReq = null;
+
+    async function loadLivePlan() {
+      const el = document.getElementById("livePlanContainer");
+      el.textContent = "Načítavam živý plán z Mealie…";
+      try {
+        const data = await api("/api/live-plan");
+        renderLivePlan(data);
+      } catch (e) {
+        el.textContent = "Chyba: " + e.message;
+      }
+    }
+
+    function renderLivePlan(data) {
+      const el = document.getElementById("livePlanContainer");
+      const entries = data.entries || [];
+      if (!entries.length) {
+        el.innerHTML = '<div class="muted">V Mealie na najbližších 10 dní nie sú naplánované žiadne jedlá.</div>';
+        return;
+      }
+      const byDate = {};
+      for (const e of entries) {
+        if (!byDate[e.date]) byDate[e.date] = [];
+        byDate[e.date].push(e);
+      }
+      let html = "";
+      for (const [dStr, items] of Object.entries(byDate)) {
+        const first = items[0];
+        html += `<h3 style="color:#ffc94d;margin:14px 0 6px 0;">${first.weekday} ${first.date_label}</h3>`;
+        for (const it of items) {
+          const perBadges = (it.perishables || []).map((p) => {
+            const cls = p.days_after_expiry_on_meal > 0 ? "low" : (p.days_left <= 2 ? "" : "muted");
+            const style = (p.days_after_expiry_on_meal <= 0 && p.days_left <= 2) ? 'style="color:#ffc94d;"' : "";
+            return `<span class="${cls}" ${style}>${p.name} (do ${p.expires_label})</span>`;
+          }).join(" · ");
+          const perLine = perBadges ? `<div class="muted" style="margin-top:2px;">⏳ ${perBadges}</div>` : "";
+          const shiftBtns = it.recipe_id ? `
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+              <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','both')">⏭️ Obaja +1d</button>
+              <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','misko')">👤 Miško</button>
+              <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','alica')">👤 Alica</button>
+            </div>` : "";
+          html += `
+            <div class="block-row">
+              <div style="flex:1;">
+                <div><span class="muted">${it.slot_label}:</span> <b>${it.recipe_name}</b></div>
+                ${perLine}
+              </div>
+              ${shiftBtns}
+            </div>`;
+        }
+      }
+      el.innerHTML = html;
+    }
+
+    async function previewShift(dateStr, entryType, mode) {
+      const box = document.getElementById("shiftPreviewBox");
+      box.style.display = "block";
+      box.innerHTML = '<div class="muted">Kontrolujem čerstvosť surovín a pripravujem posun…</div>';
+      try {
+        const prev = await api("/api/live-plan/shift-preview", {
+          method: "POST",
+          body: JSON.stringify({ date: dateStr, entry_type: entryType, shift_days: 1, mode })
+        });
+        pendingShiftReq = { date: dateStr, entry_type: entryType, shift_days: 1, mode };
+        const warnHtml = (prev.warnings || []).map((w) =>
+          `<div class="${w.severity === 'danger' ? 'low' : ''}" style="${w.severity === 'warn' ? 'color:#ffc94d;' : ''}margin:4px 0;">${w.message}</div>`
+        ).join("");
+        const chHtml = (prev.changes || []).map((c) => `<div class="muted">• ${c.summary}</div>`).join("");
+        const modeTitle = mode === "both" ? "Obaja (+1 deň)" : (mode === "misko" ? "Len Miško (2p zvyšok na zajtra)" : "Len Alica (1p zvyšok na zajtra)");
+        box.innerHTML = `
+          <div><b>Náhľad zmeny (${prev.slot_label} · ${modeTitle})</b></div>
+          ${warnHtml || '<div class="ok" style="margin:4px 0;">✅ Všetky suroviny sú v poriadku s trvanlivosťou.</div>'}
+          <div style="margin:8px 0;">${chHtml}</div>
+          <div class="row" style="margin-bottom:0;">
+            <button class="primary small" onclick="applyShift()">✅ Potvrdiť a zapísať do Mealie</button>
+            <button class="secondary small" onclick="cancelShiftPreview()">Zrušiť</button>
+          </div>`;
+      } catch (e) {
+        box.innerHTML = `<div class="low">⚠️ ${e.message}</div>`;
+      }
+    }
+
+    function cancelShiftPreview() {
+      pendingShiftReq = null;
+      document.getElementById("shiftPreviewBox").style.display = "none";
+    }
+
+    async function applyShift() {
+      if (!pendingShiftReq) return;
+      const box = document.getElementById("shiftPreviewBox");
+      box.innerHTML = '<div style="color:#ffc94d;">⏳ Upravujem jedálniček v Mealie…</div>';
+      try {
+        const res = await api("/api/live-plan/shift-apply", {
+          method: "POST",
+          body: JSON.stringify(pendingShiftReq)
+        });
+        cancelShiftPreview();
+        showToast(`✅ Hotovo! Upravených záznamov v Mealie: ${res.moved_count}`);
+        loadLivePlan();
+      } catch (e) {
+        box.innerHTML = `<div class="low">⚠️ ${e.message}</div>`;
+      }
+    }
+
     // Predvyplň zajtrajší dátum
     const tmr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     document.getElementById("startDate").value = tmr;
-    loadDraftPlan();
+    loadLivePlan();
   </script>
 </body>
 </html>

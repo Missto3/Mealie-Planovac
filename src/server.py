@@ -36,12 +36,15 @@ from urllib.parse import urlparse
 from inventory import (
     apply_daily_consumption,
     build_ha_payload,
+    estimate_shelf_life_days,
     export_for_ha,
+    freeze_pantry_item,
     load_inventory,
     normalize_key,
     save_inventory,
     set_pantry_stock,
 )
+from live_plan import apply_shift_meal, get_live_mealplan, preview_shift_meal
 from mealie_client import MealieClient, PROJECT_ROOT, load_env
 from nutrition_calc import apply_nutrition, calculate_all, extract_recipes
 from planner import (
@@ -65,6 +68,26 @@ from tesco_email import (
 )
 
 WEB_INDEX_PATH = PROJECT_ROOT / "web" / "index.html"
+
+
+def _backfill_expiries(inv: dict[str, Any]) -> bool:
+    """Doplní odhadovaný dátum spotreby pre čerstvé položky, ktoré ho ešte nemajú (napr. z posledného nákupu)."""
+    changed = False
+    for key, item in inv.get("pantry_stock", {}).items():
+        if item.get("expires_at") or item.get("frozen"):
+            continue
+        if float(item.get("quantity", 0)) <= 0:
+            continue
+        shelf = estimate_shelf_life_days(key)
+        if not shelf:
+            continue
+        base_str = item.get("last_updated") or date.today().isoformat()
+        try:
+            item["expires_at"] = (date.fromisoformat(base_str) + timedelta(days=shelf)).isoformat()
+            changed = True
+        except ValueError:
+            pass
+    return changed
 
 
 def _load_tesco_map() -> dict[str, Any]:
@@ -191,16 +214,23 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
 
             if path == "/api/ha-inventory":
                 inv = load_inventory()
-                if apply_daily_consumption(inv):
+                changed = apply_daily_consumption(inv) or _backfill_expiries(inv)
+                if changed:
                     save_inventory(inv)
                 self._send_json(build_ha_payload(inv))
                 return
 
             if path == "/api/inventory":
                 inv = load_inventory()
-                if apply_daily_consumption(inv):
+                changed = apply_daily_consumption(inv) or _backfill_expiries(inv)
+                if changed:
                     save_inventory(inv)
                 self._send_json(inv)
+                return
+
+            if path == "/api/live-plan":
+                client = MealieClient()
+                self._send_json(get_live_mealplan(client, days=10))
                 return
 
             if path == "/api/draft-plan":
@@ -290,6 +320,43 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                 save_inventory(inv)
                 export_for_ha(inv, write_smb=False)
                 self._send_json({"ok": True, "inventory": inv})
+                return
+
+            if path == "/api/inventory/freeze":
+                inv = load_inventory()
+                key = body.get("key") or body.get("name") or ""
+                updated = freeze_pantry_item(inv, key)
+                if not updated:
+                    self._send_json({"error": "Položka sa v špajzi nenašla."}, HTTPStatus.NOT_FOUND)
+                    return
+                save_inventory(inv)
+                export_for_ha(inv, write_smb=False)
+                self._send_json({"ok": True, "item": updated})
+                return
+
+            if path == "/api/live-plan/shift-preview":
+                client = MealieClient()
+                res = preview_shift_meal(
+                    client,
+                    start_date_str=body["date"],
+                    entry_type=body["entry_type"],
+                    shift_days=int(body.get("shift_days") or 1),
+                    mode=body.get("mode") or "both",
+                )
+                self._send_json(res)
+                return
+
+            if path == "/api/live-plan/shift-apply":
+                client = MealieClient()
+                res = apply_shift_meal(
+                    client,
+                    start_date_str=body["date"],
+                    entry_type=body["entry_type"],
+                    shift_days=int(body.get("shift_days") or 1),
+                    mode=body.get("mode") or "both",
+                    skip_note=(body.get("skip_note") or "Mimo plánu").strip(),
+                )
+                self._send_json(res)
                 return
 
             if path == "/api/plan/propose":
