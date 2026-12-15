@@ -699,10 +699,19 @@
           `<div class="${w.severity === 'danger' ? 'low' : ''}" style="${w.severity === 'warn' ? 'color:#ffc94d;' : ''}margin:4px 0;">${w.message}</div>`
         ).join("");
         const chHtml = (prev.changes || []).map((c) => `<div class="muted">• ${c.summary}</div>`).join("");
-        const modeTitle = mode === "both" ? "Obaja (+1 deň)" : (mode === "misko" ? "Len Miško (2p zvyšok na zajtra)" : "Len Alica (1p zvyšok na zajtra)");
+        const modeTitle = mode === "smart_end"
+          ? "🧠 Inteligentný posun (dnešok na koniec)"
+          : (mode === "both" ? "Obaja (+1 deň)" : (mode === "misko" ? "Len Miško (2p zvyšok na zajtra)" : "Len Alica (1p zvyšok na zajtra)"));
+        const smartHtml = prev.suggest_smart_end
+          ? `<div style="background:rgba(52,211,153,0.12);border:1px solid var(--green);border-radius:12px;padding:8px 10px;margin:8px 0;">
+               <div class="ok">${prev.smart_end_note}</div>
+               <div style="margin-top:6px;"><button class="primary small" onclick="previewShift('${dateStr}','${entryType}','smart_end')">🧠 Použiť inteligentný posun</button></div>
+             </div>`
+          : "";
         box.innerHTML = `
           <div><b>Náhľad zmeny (${prev.slot_label} · ${modeTitle})</b></div>
           ${warnHtml || '<div class="ok" style="margin:4px 0;">✅ Všetky suroviny sú v poriadku s trvanlivosťou.</div>'}
+          ${smartHtml}
           <div style="margin:8px 0;">${chHtml}</div>
           <div class="row" style="margin-bottom:0;">
             <button class="primary small" onclick="applyShift()">✅ Potvrdiť a zapísať do Mealie</button>

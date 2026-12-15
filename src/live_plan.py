@@ -246,6 +246,55 @@ def preview_shift_meal(
             "warnings": warnings,
         }
 
+    # mode == 'smart_end': dnešné jedlo presuň až na koniec cyklu (ostatné jedlá s mäsom ostanú na svojich bezpečných dňoch!)
+    if mode == "smart_end":
+        if not slot_items:
+            raise ValueError(f"Od {start_date_str} sa pre {SLOT_LABELS.get(entry_type, entry_type)} nenašli žiadne naplánované jedlá.")
+        first_it = slot_items[0]
+        last_dt = date.fromisoformat(slot_items[-1]["date"])
+        target_dt = last_dt + timedelta(days=1)
+        recipe_summary = first_it.get("recipe") or {}
+        r_name = recipe_summary.get("name") or first_it.get("title") or "(Poznámka)"
+        slug = recipe_summary.get("slug")
+        changes.append(
+            {
+                "action": "shift",
+                "id": first_it.get("id"),
+                "recipe_id": first_it.get("recipeId") or recipe_summary.get("id"),
+                "recipe_name": r_name,
+                "recipe_scale": float(first_it.get("recipeScale") or 1.0),
+                "title": first_it.get("title") or "",
+                "text": first_it.get("text") or "",
+                "from_date": first_it["date"],
+                "to_date": target_dt.isoformat(),
+                "summary": f"🧠 {r_name}: {_fmt_sk_date(first_it['date'])} → {_fmt_sk_date(target_dt.isoformat())} (ostatné jedlá s čerstvými surovinami sa neposúvajú!)",
+            }
+        )
+        if slug:
+            try:
+                rec = client.get_recipe(slug)
+            except Exception:
+                rec = {}
+            if rec:
+                for per in _get_recipe_perishables(rec, target_dt, expiry_map):
+                    if per["days_after_expiry_on_meal"] > 0:
+                        warnings.append(
+                            {
+                                "severity": "danger",
+                                "message": f"⚠️ Aj dnešné jedlo obsahuje {per['name']} (spotreba do {per['expires_label']}) — na {_fmt_sk_date(target_dt.isoformat())} by bolo po termíne, zamraz ho!",
+                            }
+                        )
+        return {
+            "mode": "smart_end",
+            "entry_type": entry_type,
+            "slot_label": SLOT_LABELS.get(entry_type, entry_type),
+            "start_date": start_date_str,
+            "shift_days": (target_dt - date.fromisoformat(first_it["date"])).days,
+            "changes": changes,
+            "warnings": warnings,
+            "suggest_smart_end": False,
+        }
+
     # mode == 'both': posuň celý reťazec slotu o +shift_days
     if not slot_items:
         raise ValueError(f"Od {start_date_str} sa pre {SLOT_LABELS.get(entry_type, entry_type)} nenašli žiadne naplánované jedlá.")
@@ -295,6 +344,29 @@ def preview_shift_meal(
                             }
                         )
 
+    # Ak reťazový posun spôsobí problém s čerstvosťou na neskoršom dni, skús či dnešné jedlo vydrží až na konci cyklu
+    has_later_danger = any(w.get("severity") == "danger" for w in warnings)
+    suggest_smart_end = False
+    smart_end_note = None
+    if has_later_danger and len(slot_items) >= 2:
+        first_it = slot_items[0]
+        last_dt = date.fromisoformat(slot_items[-1]["date"])
+        target_dt = last_dt + timedelta(days=1)
+        f_slug = (first_it.get("recipe") or {}).get("slug")
+        f_danger = False
+        if f_slug and f_slug in recipe_cache and recipe_cache[f_slug]:
+            f_danger = any(
+                p["days_after_expiry_on_meal"] > 0
+                for p in _get_recipe_perishables(recipe_cache[f_slug], target_dt, expiry_map)
+            )
+        if not f_danger:
+            suggest_smart_end = True
+            f_name = (first_it.get("recipe") or {}).get("name") or first_it.get("title") or "Dnešné jedlo"
+            smart_end_note = (
+                f"💡 Lepšia možnosť: „{f_name}“ vydrží až na koniec cyklu ({_fmt_sk_date(target_dt.isoformat())}) "
+                f"— presunieme len toto jedlo a mäso/čerstvé jedlá ostanú na svojich bezpečných dňoch!"
+            )
+
     return {
         "mode": "both",
         "entry_type": entry_type,
@@ -303,6 +375,8 @@ def preview_shift_meal(
         "shift_days": shift_days,
         "changes": changes,
         "warnings": warnings,
+        "suggest_smart_end": suggest_smart_end,
+        "smart_end_note": smart_end_note,
     }
 
 
@@ -330,7 +404,7 @@ def apply_shift_meal(
         _trigger_ha_entity_refresh()
         return {"ok": True, "mode": mode, "moved_count": 1, "warnings": preview["warnings"]}
 
-    # mode == 'both': zmaž pôvodné a zapíš na nové dátumy (od posledného, aby nevznikali duplicity)
+    # mode == 'both' alebo 'smart_end': zmaž pôvodné a zapíš na nové dátumy (od posledného, aby nevznikali duplicity)
     for ch in reversed(preview["changes"]):
         if ch.get("id") is not None:
             client.delete_mealplan(ch["id"])
