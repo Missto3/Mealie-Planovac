@@ -347,27 +347,28 @@ def preview_shift_meal(
                             }
                         )
 
-    # Ak reťazový posun spôsobí problém s čerstvosťou na neskoršom dni, skús či dnešné jedlo vydrží až na konci cyklu
-    has_later_danger = any(w.get("severity") == "danger" for w in warnings)
+    # Ak reťazový posun spôsobí problém s čerstvosťou na neskoršom dni, skús či presun len dnešného jedla na koniec spôsobí MENEJ konfliktov
+    domino_danger_count = sum(1 for w in warnings if w.get("severity") == "danger")
     suggest_smart_end = False
     smart_end_note = None
-    if has_later_danger and len(slot_items) >= 2:
+    if domino_danger_count > 0 and len(slot_items) >= 2:
         first_it = slot_items[0]
         last_dt = date.fromisoformat(slot_items[-1]["date"])
         target_dt = last_dt + timedelta(days=1)
         f_slug = (first_it.get("recipe") or {}).get("slug")
-        f_danger = False
+        smart_danger_count = 0
         if f_slug and f_slug in recipe_cache and recipe_cache[f_slug]:
-            f_danger = any(
-                p["days_after_expiry_on_meal"] > 0
+            smart_danger_count = sum(
+                1
                 for p in _get_recipe_perishables(recipe_cache[f_slug], target_dt, expiry_map)
+                if p["days_after_expiry_on_meal"] > 0
             )
-        if not f_danger:
+        if smart_danger_count < domino_danger_count:
             suggest_smart_end = True
-            f_name = (first_it.get("recipe") or {}).get("name") or first_it.get("title") or "Dnešné jedlo"
+            f_name = (first_it.get("recipe") or {}).get("name") or first_it.get("title") or "Toto jedlo"
             smart_end_note = (
-                f"💡 Lepšia možnosť: „{f_name}“ vydrží až na koniec cyklu ({_fmt_sk_date(target_dt.isoformat())}) "
-                f"— presunieme len toto jedlo a mäso/čerstvé jedlá ostanú na svojich bezpečných dňoch!"
+                f"💡 Lepšia možnosť: presunúť len „{f_name}“ na koniec cyklu ({_fmt_sk_date(target_dt.isoformat())}) "
+                f"— ostatné jedlá s čerstvým mäsom/zeleninou ostanú na svojich bezpečných dňoch!"
             )
 
     return {
