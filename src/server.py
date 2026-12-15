@@ -44,7 +44,13 @@ from inventory import (
     save_inventory,
     set_pantry_stock,
 )
-from live_plan import apply_shift_meal, get_live_mealplan, preview_shift_meal
+from live_plan import (
+    apply_shift_meal,
+    apply_smart_reorder,
+    get_live_mealplan,
+    preview_shift_meal,
+    preview_smart_reorder,
+)
 from mealie_client import MealieClient, PROJECT_ROOT, load_env
 from nutrition_calc import apply_nutrition, calculate_all, extract_recipes
 from planner import (
@@ -357,6 +363,16 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                     skip_note=(body.get("skip_note") or "Mimo plánu").strip(),
                 )
                 self._send_json(res)
+                return
+
+            if path == "/api/live-plan/optimize-preview":
+                client = MealieClient()
+                self._send_json(preview_smart_reorder(client, days=int(body.get("days") or 10)))
+                return
+
+            if path == "/api/live-plan/optimize-apply":
+                client = MealieClient()
+                self._send_json(apply_smart_reorder(client, days=int(body.get("days") or 10)))
                 return
 
             if path == "/api/plan/propose":

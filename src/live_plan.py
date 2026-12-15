@@ -438,3 +438,170 @@ def apply_shift_meal(
         "moved_count": len(preview["changes"]),
         "warnings": preview["warnings"],
     }
+
+
+def _group_consecutive_blocks(slot_items: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Zoskupí po sebe idúce dni s rovnakým receptom do 2-dňových (alebo 1-dňových) blokov."""
+    blocks: list[list[dict[str, Any]]] = []
+    for it in slot_items:
+        rid = it.get("recipeId") or (it.get("recipe") or {}).get("id")
+        if blocks and rid and (blocks[-1][0].get("recipeId") or (blocks[-1][0].get("recipe") or {}).get("id")) == rid:
+            blocks[-1].append(it)
+        else:
+            blocks.append([it])
+    return blocks
+
+
+def _block_earliest_expiry(
+    block: list[dict[str, Any]],
+    client: MealieClient,
+    recipe_cache: dict[str, dict[str, Any]],
+    expiry_map: dict[str, dict[str, Any]],
+) -> tuple[str, str | None]:
+    """Vráti (min_expires_at_iso, najnaliehavejšia_surovina) pre blok receptu."""
+    rec_summary = block[0].get("recipe") or {}
+    slug = rec_summary.get("slug")
+    if not slug:
+        return ("9999-12-31", None)
+    if slug not in recipe_cache:
+        try:
+            recipe_cache[slug] = client.get_recipe(slug)
+        except Exception:
+            recipe_cache[slug] = {}
+    rec = recipe_cache.get(slug) or {}
+    if not rec:
+        return ("9999-12-31", None)
+    perishables = _get_recipe_perishables(rec, date.today(), expiry_map)
+    if not perishables:
+        return ("9999-12-31", None)
+    earliest = perishables[0]
+    return (earliest["expires_at"], f"{earliest['name']} (do {earliest['expires_label']})")
+
+
+def preview_smart_reorder(client: MealieClient, days: int = 10) -> dict[str, Any]:
+    """
+    Zoradí nadchádzajúce jedlá (od dnes) v rámci každého slotu (Raňajky/Obed/Večera)
+    podľa najskoršieho dátumu spotreby surovín (pečivo a čerstvé mäso na prvé dni,
+    trvanlivé/mrazené na koniec). Zachováva bloky aj víkendové recepty (Palacinky).
+    """
+    today = date.today()
+    end = today + timedelta(days=max(1, days - 1))
+    all_items = client.get_mealplans(today, end)
+    inv = load_inventory()
+    expiry_map = _pantry_expiry_lookup(inv)
+    recipe_cache: dict[str, dict[str, Any]] = {}
+
+    changes: list[dict[str, Any]] = []
+    conflicts_before = 0
+    conflicts_after = 0
+
+    for entry_type in ("breakfast", "lunch", "dinner"):
+        slot_items = [
+            it for it in all_items
+            if it.get("entryType") == entry_type and (it.get("recipeId") or (it.get("recipe") or {}).get("id"))
+        ]
+        slot_items.sort(key=lambda it: it.get("date") or "")
+        if len(slot_items) < 2:
+            continue
+
+        target_dates = [it["date"] for it in slot_items]
+        blocks = _group_consecutive_blocks(slot_items)
+
+        # Spočítaj konflikty pred usporiadaním
+        for it in slot_items:
+            slug = (it.get("recipe") or {}).get("slug")
+            if slug:
+                if slug not in recipe_cache:
+                    try:
+                        recipe_cache[slug] = client.get_recipe(slug)
+                    except Exception:
+                        recipe_cache[slug] = {}
+                if recipe_cache[slug]:
+                    conflicts_before += sum(
+                        1 for p in _get_recipe_perishables(recipe_cache[slug], date.fromisoformat(it["date"]), expiry_map)
+                        if p["days_after_expiry_on_meal"] > 0
+                    )
+
+        # Víkendové recepty (Palacinky) ostávajú zafixované na pôvodnom mieste
+        fixed_mask = [
+            "palacink" in ((b[0].get("recipe") or {}).get("name") or "").lower()
+            for b in blocks
+        ]
+        movable_indices = [i for i, is_fixed in enumerate(fixed_mask) if not is_fixed]
+        if len(movable_indices) <= 1:
+            conflicts_after += conflicts_before
+            continue
+
+        scored: list[tuple[str, int, list[dict[str, Any]], str | None]] = []
+        for idx in movable_indices:
+            min_exp, urgent_label = _block_earliest_expiry(blocks[idx], client, recipe_cache, expiry_map)
+            scored.append((min_exp, idx, blocks[idx], urgent_label))
+
+        scored.sort(key=lambda x: (x[0], x[1]))
+        new_blocks = list(blocks)
+        for target_idx, (_, _, blk, _) in zip(movable_indices, scored):
+            new_blocks[target_idx] = blk
+
+        new_flat = [it for blk in new_blocks for it in blk]
+        for new_date_str, it in zip(target_dates, new_flat):
+            rec_summary = it.get("recipe") or {}
+            slug = rec_summary.get("slug")
+            if slug and recipe_cache.get(slug):
+                conflicts_after += sum(
+                    1 for p in _get_recipe_perishables(recipe_cache[slug], date.fromisoformat(new_date_str), expiry_map)
+                    if p["days_after_expiry_on_meal"] > 0
+                )
+            if it["date"] != new_date_str:
+                r_name = rec_summary.get("name") or it.get("title") or "Jedlo"
+                _, urgent_label = _block_earliest_expiry([it], client, recipe_cache, expiry_map)
+                reason = f" ({urgent_label})" if urgent_label else ""
+                changes.append(
+                    {
+                        "id": it.get("id"),
+                        "entry_type": entry_type,
+                        "slot_label": SLOT_LABELS.get(entry_type, entry_type),
+                        "recipe_id": it.get("recipeId") or rec_summary.get("id"),
+                        "recipe_name": r_name,
+                        "recipe_scale": float(it.get("recipeScale") or 1.0),
+                        "title": it.get("title") or "",
+                        "text": it.get("text") or "",
+                        "from_date": it["date"],
+                        "to_date": new_date_str,
+                        "summary": f"[{SLOT_LABELS.get(entry_type, entry_type)}] {r_name}{reason}: {_fmt_sk_date(it['date'])} → {_fmt_sk_date(new_date_str)}",
+                    }
+                )
+
+    return {
+        "changes": changes,
+        "conflicts_before": conflicts_before,
+        "conflicts_after": conflicts_after,
+    }
+
+
+def apply_smart_reorder(client: MealieClient, days: int = 10) -> dict[str, Any]:
+    preview = preview_smart_reorder(client, days=days)
+    changes = preview["changes"]
+    if not changes:
+        return {"ok": True, "moved_count": 0, "conflicts_before": preview["conflicts_before"], "conflicts_after": preview["conflicts_after"]}
+
+    # Najprv zmaž všetky menené záznamy, potom ich zapíš na nové dátumy
+    for ch in changes:
+        if ch.get("id") is not None:
+            client.delete_mealplan(ch["id"])
+    for ch in changes:
+        client.create_mealplan(
+            plan_date=ch["to_date"],
+            entry_type=ch["entry_type"],
+            recipe_id=ch.get("recipe_id"),
+            title=ch.get("title") or "",
+            text=ch.get("text") or "",
+            recipe_scale=float(ch.get("recipe_scale") or 1.0),
+        )
+
+    _trigger_ha_entity_refresh()
+    return {
+        "ok": True,
+        "moved_count": len(changes),
+        "conflicts_before": preview["conflicts_before"],
+        "conflicts_after": preview["conflicts_after"],
+    }
