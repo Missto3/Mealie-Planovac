@@ -113,9 +113,10 @@ def _get_recipe_perishables(
 def get_live_mealplan(
     client: MealieClient,
     start_date: date | None = None,
-    days: int = 10,
+    days: int = 11,
 ) -> dict[str, Any]:
-    start = start_date or date.today()
+    today = date.today()
+    start = start_date or (today - timedelta(days=1))
     end = start + timedelta(days=max(1, days - 1))
     items = client.get_mealplans(start, end)
     inv = load_inventory()
@@ -144,12 +145,14 @@ def get_live_mealplan(
             if recipe_cache[slug]:
                 perishables = _get_recipe_perishables(recipe_cache[slug], d_obj, expiry_map)
 
+        rel_tag = "Včera" if d_obj == today - timedelta(days=1) else ("Dnes" if d_obj == today else "")
         entries.append(
             {
                 "id": it.get("id"),
                 "date": d_str,
                 "date_label": _fmt_sk_date(d_str),
                 "weekday": SK_WEEKDAYS[d_obj.weekday()],
+                "relative_tag": rel_tag,
                 "entry_type": e_type,
                 "slot_label": SLOT_LABELS.get(e_type, e_type),
                 "recipe_id": it.get("recipeId") or recipe_summary.get("id"),
@@ -214,7 +217,7 @@ def preview_shift_meal(
             raise ValueError(f"Pre {start_date_str} ({SLOT_LABELS.get(entry_type, entry_type)}) sa nenašlo žiadne jedlo.")
         recipe_summary = target.get("recipe") or {}
         r_name = recipe_summary.get("name") or target.get("title") or "Jedlo"
-        who = "Miško (2 porcie)" if mode == "misko" else "Alica (1 porcia)"
+        who = "Miško (2 porcie)" if mode == "misko" else "Alicka (1 porcia)"
         next_day = (start_dt + timedelta(days=shift_days)).isoformat()
         changes.append(
             {
@@ -392,7 +395,7 @@ def apply_shift_meal(
 
     if mode in ("misko", "alica"):
         ch = preview["changes"][0]
-        who = "Miško (2p)" if mode == "misko" else "Alica (1p)"
+        who = "Miško (2p)" if mode == "misko" else "Alicka (1p)"
         client.create_mealplan(
             plan_date=ch["to_date"],
             entry_type=entry_type,

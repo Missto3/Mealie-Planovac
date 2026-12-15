@@ -133,7 +133,7 @@
   <div id="tab-live" class="panel active">
     <div class="card">
       <div class="row" style="justify-content:space-between;">
-        <div class="muted">Živý jedálniček z Mealie (dnes až +10 dní) s kontrolou čerstvosti surovín</div>
+        <div class="muted">Živý jedálniček z Mealie (včera až +10 dní) s kontrolou čerstvosti surovín</div>
         <button class="secondary small" onclick="loadLivePlan()">🔄 Obnoviť</button>
       </div>
       <div id="shiftPreviewBox" style="display:none;background:rgba(255,201,77,0.08);border:1px solid var(--amber);border-radius:16px;padding:12px;margin-bottom:12px;"></div>
@@ -658,7 +658,8 @@
       let html = "";
       for (const [dStr, items] of Object.entries(byDate)) {
         const first = items[0];
-        html += `<h3 style="color:#ffc94d;margin:14px 0 6px 0;">${first.weekday} ${first.date_label}</h3>`;
+        const tag = first.relative_tag ? ` <span class="muted">(${first.relative_tag})</span>` : "";
+        html += `<h3 style="color:#ffc94d;margin:14px 0 6px 0;">${first.weekday} ${first.date_label}${tag}</h3>`;
         for (const it of items) {
           const perBadges = (it.perishables || []).map((p) => {
             const cls = p.days_after_expiry_on_meal > 0 ? "low" : (p.days_left <= 2 ? "" : "muted");
@@ -668,9 +669,9 @@
           const perLine = perBadges ? `<div class="muted" style="margin-top:2px;">⏳ ${perBadges}</div>` : "";
           const shiftBtns = it.recipe_id ? `
             <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
-              <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','both')">⏭️ Obaja +1d</button>
+              <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','both')">⏭️ Posunúť</button>
               <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','misko')">👤 Miško</button>
-              <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','alica')">👤 Alica</button>
+              <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','alica')">👤 Alicka</button>
             </div>` : "";
           html += `
             <div class="block-row">
@@ -700,8 +701,8 @@
         ).join("");
         const chHtml = (prev.changes || []).map((c) => `<div class="muted">• ${c.summary}</div>`).join("");
         const modeTitle = mode === "smart_end"
-          ? "🧠 Inteligentný posun (dnešok na koniec)"
-          : (mode === "both" ? "Obaja (+1 deň)" : (mode === "misko" ? "Len Miško (2p zvyšok na zajtra)" : "Len Alica (1p zvyšok na zajtra)"));
+          ? "🧠 Inteligentný posun (na koniec cyklu)"
+          : (mode === "both" ? "Posunúť (+1 deň)" : (mode === "misko" ? "Len Miško (2p zvyšok na ďalší deň)" : "Len Alicka (1p zvyšok na ďalší deň)"));
         const smartHtml = prev.suggest_smart_end
           ? `<div style="background:rgba(52,211,153,0.12);border:1px solid var(--green);border-radius:12px;padding:8px 10px;margin:8px 0;">
                <div class="ok">${prev.smart_end_note}</div>
