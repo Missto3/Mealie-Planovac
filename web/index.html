@@ -124,6 +124,7 @@
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('planner', this)">📅 Plánovač (8 dní)</button>
     <button class="tab-btn" onclick="switchTab('pantry', this)">📦 Špajza & Zásoby</button>
+    <button class="tab-btn" onclick="switchTab('delivery', this)">📬 Doručenie</button>
     <button class="tab-btn" onclick="switchTab('tesco', this)">🛒 Tesco produkty</button>
   </div>
 
@@ -159,7 +160,24 @@
     </div>
   </div>
 
-  <!-- TAB 3: TESCO MAP -->
+  <!-- TAB 3: DORUČENIE (TESCO E-MAIL) -->
+  <div id="tab-delivery" class="panel">
+    <div class="card">
+      <div class="row">
+        <button class="primary" onclick="fetchDeliveryImap()">📩 Načítať z Gmailu</button>
+        <button class="secondary" onclick="togglePasteHtml()">📋 Vložiť HTML ručne</button>
+      </div>
+      <div id="pasteHtmlBox" style="display:none;margin-bottom:12px;">
+        <textarea id="rawEmailHtml" rows="5" placeholder="Vlož HTML z e-mailu 'Zhrnutie objednávky'..." style="width:100%;background:rgba(246,239,228,0.08);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px;font-size:12px;"></textarea>
+        <div class="row" style="margin-top:8px;">
+          <button class="primary small" onclick="ingestManualHtml()">🔍 Spracovať e-mail</button>
+        </div>
+      </div>
+      <div id="deliveryContainer" class="muted">Načítavam stav doručenia…</div>
+    </div>
+  </div>
+
+  <!-- TAB 4: TESCO MAP -->
   <div id="tab-tesco" class="panel">
     <div class="card">
       <div class="row">
@@ -190,6 +208,7 @@
       document.getElementById("tab-" + id).classList.add("active");
       btn.classList.add("active");
       if (id === "pantry") loadPantry();
+      if (id === "delivery") loadDelivery();
       if (id === "tesco") loadTescoMap();
     }
 
@@ -360,6 +379,153 @@
       });
       loadTescoMap();
       showToast(`URL pre "${key}" uložená!`);
+    }
+
+    let cachedDelivery = null;
+
+    function togglePasteHtml() {
+      const box = document.getElementById("pasteHtmlBox");
+      box.style.display = box.style.display === "none" ? "block" : "none";
+    }
+
+    async function loadDelivery() {
+      try {
+        const data = await api("/api/tesco-delivery/pending");
+        cachedDelivery = data.pending;
+        renderDelivery(data.pending, data.history || []);
+      } catch (e) {
+        document.getElementById("deliveryContainer").textContent = "Chyba: " + e.message;
+      }
+    }
+
+    async function fetchDeliveryImap() {
+      showToast("Načítavam najnovší Tesco e-mail z Gmailu…");
+      try {
+        const res = await api("/api/tesco-delivery/fetch-imap", { method: "POST", body: "{}" });
+        cachedDelivery = res.preview;
+        renderDelivery(res.preview, []);
+        showToast("E-mail načítaný na kontrolu!");
+      } catch (e) {
+        showToast("⚠️ " + e.message);
+      }
+    }
+
+    async function ingestManualHtml() {
+      const html = (document.getElementById("rawEmailHtml").value || "").trim();
+      if (!html) return showToast("Vlož HTML obsah e-mailu.");
+      showToast("Spracúvam Tesco e-mail…");
+      try {
+        const res = await api("/api/tesco-delivery/ingest", {
+          method: "POST",
+          body: JSON.stringify({ html })
+        });
+        cachedDelivery = res.preview;
+        document.getElementById("pasteHtmlBox").style.display = "none";
+        renderDelivery(res.preview, []);
+        showToast("E-mail rozparsovaný!");
+      } catch (e) {
+        showToast("⚠️ " + e.message);
+      }
+    }
+
+    function renderDelivery(p, history) {
+      const el = document.getElementById("deliveryContainer");
+      if (!p || !p.order) {
+        let histHtml = "";
+        if (history && history.length) {
+          histHtml = `<h3 style="color:#ffc94d;margin:14px 0 6px 0;">Posledné potvrdené nákupy</h3>` +
+            history.map((h) => `<div class="block-row"><div><b>#${h.order_number || '?'}</b> · ${h.delivery_date}</div><div class="ok">${h.total_eur ?? '?'} €</div></div>`).join("");
+        }
+        el.innerHTML = `<div class="muted">Zatiaľ nečaká žiadne doručenie na schválenie. Klikni na „Načítať z Gmailu“.</div>${histHtml}`;
+        return;
+      }
+      const o = p.order;
+      const badge = p.already_confirmed
+        ? `<span class="ok">✅ Už potvrdené</span>`
+        : `<span style="color:#ffc94d;font-weight:700;">⏳ Čaká na schválenie</span>`;
+
+      let html = `
+        <div class="block-row">
+          <div>
+            <div><b>Objednávka #${o.order_number || '?'}</b> ${badge}</div>
+            <div class="muted">${o.delivery_date || ''} ${o.delivery_slot || ''} · Doručených: ${o.delivered_count} · Nedostupných: ${o.unavailable_count} · Náhrad: ${o.substitutions_count}</div>
+          </div>
+          <div style="text-align:right;">
+            <div><b>${o.total_eur ?? '?'} €</b></div>
+            <div class="muted">${o.savings_eur ? 'Úspora ' + o.savings_eur + ' €' : ''}</div>
+          </div>
+        </div>`;
+
+      if (p.unavailable && p.unavailable.length) {
+        html += `<h3 style="color:#f87171;margin:12px 0 6px 0;">⚠️ Nedostupné (ostanú v zozname)</h3>`;
+        html += p.unavailable.map((u) => `<div class="block-row"><div class="low">${u.qty}× ${u.product_name}</div><div class="muted">${u.status}</div></div>`).join("");
+      }
+
+      if (p.substitutions && p.substitutions.length) {
+        html += `<h3 style="color:#ffc94d;margin:12px 0 6px 0;">🔄 Náhrady (potvrď len ak si ich prijal)</h3>`;
+        html += p.substitutions.map((s, idx) => `
+          <div class="block-row">
+            <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+              <input type="checkbox" ${s.approved ? "checked" : ""} onchange="cachedDelivery.substitutions[${idx}].approved = this.checked" />
+              <span><b>${s.qty}× ${s.product_name}</b></span>
+            </label>
+            <div class="muted">${s.total_price_eur ?? ''} €</div>
+          </div>`).join("");
+      }
+
+      if (p.pantry_updates && p.pantry_updates.length) {
+        html += `<h3 style="color:#ffc94d;margin:12px 0 6px 0;">📦 Doplniť do špajze</h3>`;
+        html += p.pantry_updates.map((u, idx) => `
+          <div class="block-row">
+            <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+              <input type="checkbox" ${u.approved ? "checked" : ""} onchange="cachedDelivery.pantry_updates[${idx}].approved = this.checked" />
+              <span><b>${u.name}</b> <span class="ok">+${u.add_qty} ${u.unit}</span> <span class="muted">(${u.current_qty} → ${u.new_qty} ${u.unit})</span></span>
+            </label>
+          </div>`).join("");
+      }
+
+      if (p.household_cycles && p.household_cycles.length) {
+        html += `<h3 style="color:#ffc94d;margin:12px 0 6px 0;">🧴 Spotrebný tovar (cyklus)</h3>`;
+        html += p.household_cycles.map((h, idx) => `
+          <div class="block-row">
+            <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+              <input type="checkbox" ${h.approved ? "checked" : ""} onchange="cachedDelivery.household_cycles[${idx}].approved = this.checked" />
+              <span><b>${h.name}</b> <span class="muted">(${h.product_name})</span></span>
+            </label>
+          </div>`).join("");
+      }
+
+      if (p.mealie_checkoffs && p.mealie_checkoffs.length) {
+        html += `<h3 style="color:#ffc94d;margin:12px 0 6px 0;">✅ Odškrtnúť v Mealie (Tesco Nákup: ${p.mealie_checkoffs.length})</h3>`;
+        html += p.mealie_checkoffs.map((c, idx) => `
+          <div class="block-row">
+            <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+              <input type="checkbox" ${c.approved ? "checked" : ""} onchange="cachedDelivery.mealie_checkoffs[${idx}].approved = this.checked" />
+              <span><b>${c.display}</b> <span class="muted">← ${c.matched_product}</span></span>
+            </label>
+          </div>`).join("");
+      }
+
+      if (!p.already_confirmed) {
+        html += `<div class="row" style="margin-top:14px;"><button class="primary" onclick="confirmDelivery()">✅ Potvrdiť doručenie a zapísať</button></div>`;
+      }
+      el.innerHTML = html;
+    }
+
+    async function confirmDelivery() {
+      if (!cachedDelivery) return;
+      if (!confirm(`Potvrdiť doručenie objednávky #${cachedDelivery.order.order_number} a zapísať schválené zmeny do špajze a Mealie?`)) return;
+      showToast("Zapisujem potvrdené doručenie…");
+      try {
+        const res = await api("/api/tesco-delivery/confirm", {
+          method: "POST",
+          body: JSON.stringify({ preview: cachedDelivery })
+        });
+        showToast(`✅ Hotovo! Špajza: +${res.applied_pantry.length}, Mealie odškrtnutých: ${res.checked_off_mealie.length}`);
+        loadDelivery();
+      } catch (e) {
+        showToast("⚠️ " + e.message);
+      }
     }
 
     // Predvyplň zajtrajší dátum

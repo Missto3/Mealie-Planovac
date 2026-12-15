@@ -8,3 +8,5 @@ data/draft_plan.json
 data/tesco_cart_plan.json
 data/nutrition_report.json
 data/ha_spajza_zasoby.json
+data/pending_delivery.json
+data/tesco_deliveries.json

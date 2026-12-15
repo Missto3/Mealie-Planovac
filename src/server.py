@@ -54,6 +54,15 @@ from planner import (
     weighted_sample_without_replacement,
 )
 from shopping_prep import TESCO_MAP_PATH, build_cart_plan
+from tesco_email import (
+    apply_reconciliation,
+    build_reconciliation_preview,
+    fetch_latest_tesco_email_imap,
+    load_deliveries_history,
+    load_pending_delivery,
+    parse_tesco_delivery_html,
+    save_pending_delivery,
+)
 
 WEB_INDEX_PATH = PROJECT_ROOT / "web" / "index.html"
 
@@ -211,6 +220,15 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                 self._send_json(plan)
                 return
 
+            if path == "/api/tesco-delivery/pending":
+                self._send_json(
+                    {
+                        "pending": load_pending_delivery(),
+                        "history": load_deliveries_history()[-5:][::-1],
+                    }
+                )
+                return
+
             if path == "/api/extension.zip":
                 ext_dir = PROJECT_ROOT / "chrome-extension"
                 if not ext_dir.exists():
@@ -336,6 +354,46 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                         "missing_foods": report["missing_foods"],
                     }
                 )
+                return
+
+            if path == "/api/tesco-delivery/fetch-imap":
+                fetched = fetch_latest_tesco_email_imap()
+                parsed = parse_tesco_delivery_html(fetched["html"])
+                try:
+                    client = MealieClient()
+                except Exception:
+                    client = None
+                preview = build_reconciliation_preview(parsed, client=client)
+                save_pending_delivery(preview)
+                self._send_json({"ok": True, "subject": fetched.get("subject"), "preview": preview})
+                return
+
+            if path == "/api/tesco-delivery/ingest":
+                html_content = (body.get("html") or "").strip()
+                if not html_content:
+                    self._send_json({"error": "Chýba HTML obsah Tesco e-mailu."}, HTTPStatus.BAD_REQUEST)
+                    return
+                parsed = parse_tesco_delivery_html(html_content)
+                try:
+                    client = MealieClient()
+                except Exception:
+                    client = None
+                preview = build_reconciliation_preview(parsed, client=client)
+                save_pending_delivery(preview)
+                self._send_json({"ok": True, "preview": preview})
+                return
+
+            if path == "/api/tesco-delivery/confirm":
+                payload = body.get("preview") or body
+                if not payload or not payload.get("order"):
+                    self._send_json({"error": "Chýbajú údaje objednávky na potvrdenie."}, HTTPStatus.BAD_REQUEST)
+                    return
+                try:
+                    client = MealieClient()
+                except Exception:
+                    client = None
+                result = apply_reconciliation(payload, client=client)
+                self._send_json(result)
                 return
 
             self._send_json({"error": f"Neznámy endpoint: {path}"}, HTTPStatus.NOT_FOUND)
