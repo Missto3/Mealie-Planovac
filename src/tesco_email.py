@@ -342,7 +342,12 @@ def _tokens(text: str) -> set[str]:
     # Odstráň čísla, váhy a krátke výplňové slová
     norm = re.sub(r"\b\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|ks|%|cm)?\b", " ", norm)
     words = [w for w in re.findall(r"[a-z]+", norm) if len(w) >= 3]
-    stop = {"tesco", "volne", "volna", "cerstve", "sladkom", "naleve", "balenie", "rodinne", "max", "mini", "light", "original", "jemny", "biele", "biely", "polotucny", "polotucne", "odtucneny"}
+    stop = {
+        "tesco", "volne", "volna", "cerstve", "sladkom", "naleve", "balenie",
+        "rodinne", "max", "mini", "light", "original", "jemny", "biele", "biely",
+        "polotucny", "polotucne", "odtucneny", "mrazeny", "mrazena", "konzervy",
+        "zavarane", "zavarana",
+    }
     return {w for w in words if w not in stop}
 
 
@@ -738,6 +743,8 @@ def apply_reconciliation(
     confirm_payload["already_confirmed"] = True
     save_pending_delivery(confirm_payload)
 
+    ha_refreshed = _trigger_ha_entity_refresh()
+
     return {
         "ok": True,
         "order_number": order_no,
@@ -745,7 +752,35 @@ def apply_reconciliation(
         "applied_household": applied_household,
         "checked_off_mealie": checked_off_mealie,
         "mealie_errors": mealie_errors,
+        "ha_refreshed": ha_refreshed,
     }
+
+
+def _trigger_ha_entity_refresh() -> bool:
+    """Ak je v .env nastavené HA_URL + HA_TOKEN, okamžite obnoví sensor.spajza_zasoby a Mealie zoznam v HA."""
+    import urllib.request
+
+    load_env()
+    ha_url = os.environ.get("HA_URL", "").strip().rstrip("/")
+    ha_token = os.environ.get("HA_TOKEN", "").strip()
+    if not ha_url or not ha_token:
+        return False
+    try:
+        req = urllib.request.Request(
+            f"{ha_url}/api/services/homeassistant/update_entity",
+            data=json.dumps(
+                {"entity_id": ["sensor.spajza_zasoby", "todo.kuchyna_mealie_tesco_nakup"]}
+            ).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {ha_token}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return 200 <= resp.status < 300
+    except Exception:
+        return False
 
 
 def _decode_mime_header(value: str | None) -> str:

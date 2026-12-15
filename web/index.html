@@ -507,7 +507,8 @@
       }
 
       if (!p.already_confirmed) {
-        html += `<div class="row" style="margin-top:14px;"><button class="primary" onclick="confirmDelivery()">✅ Potvrdiť doručenie a zapísať</button></div>`;
+        html += `<div id="confirmStatusBanner" class="muted" style="margin-top:12px;"></div>`;
+        html += `<div class="row" style="margin-top:10px;"><button id="btnConfirmDelivery" class="primary" onclick="confirmDelivery()">✅ Potvrdiť doručenie a zapísať</button></div>`;
       }
       el.innerHTML = html;
     }
@@ -515,15 +516,37 @@
     async function confirmDelivery() {
       if (!cachedDelivery) return;
       if (!confirm(`Potvrdiť doručenie objednávky #${cachedDelivery.order.order_number} a zapísať schválené zmeny do špajze a Mealie?`)) return;
-      showToast("Zapisujem potvrdené doručenie…");
+      const btn = document.getElementById("btnConfirmDelivery");
+      const banner = document.getElementById("confirmStatusBanner");
+      if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = "0.5";
+        btn.textContent = "⏳ Zapisujem…";
+      }
+      let sec = 0;
+      const timer = setInterval(() => {
+        sec += 1;
+        if (banner) banner.innerHTML = `<span style="color:#ffc94d;">⏳ Zapisujem do špajze a odškrtávam položky v Mealie… (${sec} s)</span>`;
+      }, 1000);
+      if (banner) banner.innerHTML = `<span style="color:#ffc94d;">⏳ Zapisujem do špajze a odškrtávam položky v Mealie… (0 s)</span>`;
       try {
         const res = await api("/api/tesco-delivery/confirm", {
           method: "POST",
           body: JSON.stringify({ preview: cachedDelivery })
         });
-        showToast(`✅ Hotovo! Špajza: +${res.applied_pantry.length}, Mealie odškrtnutých: ${res.checked_off_mealie.length}`);
+        clearInterval(timer);
+        const errTxt = (res.mealie_errors && res.mealie_errors.length) ? ` ⚠️ Mealie chyba: ${res.mealie_errors[0]}` : "";
+        const syncTxt = res.ha_refreshed ? "HA karty obnovené." : "HA karty sa obnovia do ~60 s.";
+        showToast(`✅ Špajza: +${res.applied_pantry.length}, Mealie odškrtnutých: ${res.checked_off_mealie.length}. ${syncTxt}${errTxt}`);
         loadDelivery();
       } catch (e) {
+        clearInterval(timer);
+        if (btn) {
+          btn.disabled = false;
+          btn.style.opacity = "1";
+          btn.textContent = "✅ Potvrdiť doručenie a zapísať";
+        }
+        if (banner) banner.innerHTML = `<span class="low">⚠️ ${e.message}</span>`;
         showToast("⚠️ " + e.message);
       }
     }
