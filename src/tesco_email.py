@@ -473,9 +473,11 @@ def build_reconciliation_preview(
         qty = int(item.get("qty") or 1)
         map_keys = _match_tesco_map_keys(p_name, tesco_map)
 
-        # 1. Spotrebný tovar domácnosti (household_cycles)
+        # 1. Spotrebný tovar domácnosti (household_cycles) — nejde do potravinovej špajze
+        is_household = False
         for kw, (display_hh, default_days) in HOUSEHOLD_KEYWORDS.items():
             if kw in p_norm or kw in map_keys:
+                is_household = True
                 hh_key = normalize_key(display_hh)
                 if hh_key not in household_seen:
                     household_seen.add(hh_key)
@@ -490,50 +492,78 @@ def build_reconciliation_preview(
                         }
                     )
 
-        # 2. Virtuálna špajza (existujúce položky v pantry_stock + trvanlivé z pantry_staples_check_stock)
-        candidate_pantry_key: str | None = None
-        for mk in map_keys:
-            if mk in pantry_stock or mk in staple_keys:
-                candidate_pantry_key = mk
-                break
-        if not candidate_pantry_key:
-            for pk, pentry in pantry_stock.items():
-                if _similarity_score(p_name, pk, pentry.get("name", "")) >= 0.7:
-                    candidate_pantry_key = pk
+        # 2. Virtuálna špajza & chladnička — VŠETKY doručené potraviny z objednávky
+        if not is_household:
+            candidate_pantry_key: str | None = None
+            # Priorita 1: už sledované v špajzi alebo trvanlivé základy
+            for mk in map_keys:
+                if mk in pantry_stock or mk in staple_keys:
+                    candidate_pantry_key = mk
                     break
+            if not candidate_pantry_key:
+                for pk, pentry in pantry_stock.items():
+                    if _similarity_score(p_name, pk, pentry.get("name", "")) >= 0.7:
+                        candidate_pantry_key = pk
+                        break
+            # Priorita 2: akýkoľvek namapovaný Mealie kľúč z tesco_map.json
+            if not candidate_pantry_key and map_keys:
+                candidate_pantry_key = map_keys[0]
+            # Priorita 3: čistý názov produktu z Tesco e-mailu (bez gramáže na konci)
+            if not candidate_pantry_key:
+                clean_label = re.sub(r"\s+\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|ks)\b.*$", "", p_name, flags=re.IGNORECASE).strip()
+                candidate_pantry_key = normalize_key(clean_label or p_name)
 
-        if candidate_pantry_key and candidate_pantry_key not in pantry_seen:
-            existing = pantry_stock.get(candidate_pantry_key)
-            add_qty = item.get("parsed_qty")
-            add_unit = item.get("parsed_unit")
+            if candidate_pantry_key and candidate_pantry_key not in pantry_seen:
+                existing = pantry_stock.get(candidate_pantry_key)
+                add_qty = item.get("parsed_qty")
+                add_unit = item.get("parsed_unit")
 
-            # Fallback cez tesco_map package_size
-            if (add_qty is None or add_unit is None) and candidate_pantry_key in tesco_map:
-                t_entry = tesco_map[candidate_pantry_key]
-                if t_entry.get("package_size") and t_entry.get("package_unit"):
-                    add_qty, add_unit = to_base_unit(
-                        float(t_entry["package_size"]) * qty,
-                        t_entry["package_unit"],
-                    )
+                # Fallback cez tesco_map package_size (napr. Tesco Ľadový šalát bez váhy v názve)
+                if (add_qty is None or add_unit is None) and candidate_pantry_key in tesco_map:
+                    t_entry = tesco_map[candidate_pantry_key]
+                    if t_entry.get("package_size") and t_entry.get("package_unit"):
+                        add_qty, add_unit = to_base_unit(
+                            float(t_entry["package_size"]) * qty,
+                            t_entry["package_unit"],
+                        )
+                # Posledný fallback: počet kusov z objednávky
+                if add_qty is None or add_unit is None:
+                    add_qty, add_unit = float(qty), "ks"
 
-            if add_qty is not None and add_unit is not None:
-                # Ak už je v špajzi, over kompatibilitu jednotky
+                # Ak už je v špajzi s inou jednotkou (napr. ks vs g), skús prepočet cez tesco_map
                 if existing and existing.get("unit") != add_unit:
-                    pass
-                else:
+                    t_entry = tesco_map.get(candidate_pantry_key) or {}
+                    if t_entry.get("package_size") and t_entry.get("package_unit"):
+                        alt_qty, alt_unit = to_base_unit(float(t_entry["package_size"]) * qty, t_entry["package_unit"])
+                        if alt_unit == existing.get("unit"):
+                            add_qty, add_unit = alt_qty, alt_unit
+
+                if not (existing and existing.get("unit") != add_unit):
                     pantry_seen.add(candidate_pantry_key)
                     cur_qty = int(round(float(existing.get("quantity", 0)))) if existing else 0
                     add_int = int(round(float(add_qty)))
+                    is_staple = (existing is not None) or (candidate_pantry_key in staple_keys)
+                    display_name = (
+                        existing["name"]
+                        if existing
+                        else staple_display.get(
+                            candidate_pantry_key,
+                            re.sub(r"\s+\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|ks)\b.*$", "", p_name, flags=re.IGNORECASE).strip()
+                            if candidate_pantry_key not in tesco_map
+                            else candidate_pantry_key[:1].upper() + candidate_pantry_key[1:],
+                        )
+                    )
                     pantry_updates.append(
                         {
                             "key": candidate_pantry_key,
-                            "name": existing["name"] if existing else staple_display.get(candidate_pantry_key, candidate_pantry_key.capitalize()),
+                            "name": display_name,
                             "product_name": p_name,
                             "add_qty": add_int,
                             "unit": add_unit,
                             "current_qty": cur_qty,
                             "new_qty": cur_qty + add_int,
                             "is_existing_pantry": existing is not None,
+                            "low_threshold": existing.get("low_threshold") if existing else (None if is_staple else 0),
                             "approved": True,
                         }
                     )
@@ -585,6 +615,8 @@ def build_reconciliation_preview(
             }
         )
 
+    pantry_updates.sort(key=lambda u: (not u.get("is_existing_pantry", False), u.get("name", "")))
+
     return {
         "status": "already_confirmed" if already_confirmed else "pending_confirmation",
         "already_confirmed": already_confirmed,
@@ -631,7 +663,13 @@ def apply_reconciliation(
         add_qty = float(p.get("add_qty") or 0)
         if add_qty <= 0:
             continue
-        updated = add_pantry_purchase(inv, p["name"], add_qty, p["unit"])
+        updated = add_pantry_purchase(
+            inv,
+            p["name"],
+            add_qty,
+            p["unit"],
+            low_threshold=p.get("low_threshold"),
+        )
         applied_pantry.append(
             {
                 "name": updated["name"],

@@ -274,9 +274,9 @@ def build_ha_payload(inv: dict[str, Any]) -> dict[str, Any]:
         }
         if item.get("daily_consumption"):
             record["daily_consumption"] = int(item["daily_consumption"])
-        if qty <= low:
+        if low > 0 and qty <= low:
             low_stock.append(record)
-        else:
+        elif qty > 0 or low > 0:
             ok_stock.append(record)
 
     for _, item in sorted(inv.get("household_cycles", {}).items(), key=lambda kv: kv[1]["name"]):
