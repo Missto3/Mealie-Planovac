@@ -776,8 +776,14 @@ def apply_reconciliation(
         save_inventory(inv)
         export_for_ha(inv, write_smb=False)
 
-    # Odškrtnutie schválených položiek v Mealie
+    # Odškrtnutie schválených položiek v Mealie (+ automatické vyčistenie starých odškrtnutých > 24h)
     to_check = [c for c in confirm_payload.get("mealie_checkoffs", []) if c.get("approved", False)]
+    cleaned_old_checked = 0
+    if client is not None:
+        try:
+            cleaned_old_checked = clear_checked_shopping_items(client, older_than_hours=24)
+        except Exception:
+            pass
     if to_check and client is not None:
         try:
             sl = client.get_shopping_list_by_name()
@@ -827,9 +833,45 @@ def apply_reconciliation(
         "applied_pantry": applied_pantry,
         "applied_household": applied_household,
         "checked_off_mealie": checked_off_mealie,
+        "cleaned_old_checked": cleaned_old_checked,
         "mealie_errors": mealie_errors,
         "ha_refreshed": ha_refreshed,
     }
+
+
+def clear_checked_shopping_items(
+    client: MealieClient,
+    older_than_hours: int = 24,
+) -> int:
+    """
+    Zmaže odškrtnuté (checked=True) položky v Mealie zozname 'Tesco Nákup'.
+    - older_than_hours=24: zmaže len staršie než 24 h (dnešné ešte ostávajú viditeľné na kontrolu)
+    - older_than_hours=0: zmaže všetky aktuálne odškrtnuté položky naraz
+    """
+    sl = client.get_shopping_list_by_name()
+    detail = client.get_shopping_list_detail(sl["id"])
+    now_ts = datetime.now().timestamp()
+    deleted = 0
+
+    for item in detail.get("listItems", []):
+        if not item.get("checked"):
+            continue
+        if older_than_hours > 0:
+            upd = item.get("updatedAt") or item.get("createdAt")
+            if upd:
+                try:
+                    dt = datetime.fromisoformat(str(upd).replace("Z", "+00:00"))
+                    age_hours = (now_ts - dt.timestamp()) / 3600.0
+                    if age_hours < older_than_hours:
+                        continue
+                except ValueError:
+                    pass
+        client.delete_shopping_item(item["id"])
+        deleted += 1
+
+    if deleted > 0:
+        _trigger_ha_entity_refresh()
+    return deleted
 
 
 def _trigger_ha_entity_refresh() -> bool:

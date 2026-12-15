@@ -182,6 +182,7 @@
       <div class="row">
         <button class="primary" onclick="fetchDeliveryImap()">📩 Načítať z Gmailu</button>
         <button class="secondary" onclick="togglePasteHtml()">📋 Vložiť HTML ručne</button>
+        <button class="secondary" onclick="clearMealieChecked()">🧹 Vyčistiť odškrtnuté v Mealie</button>
       </div>
       <div id="pasteHtmlBox" style="display:none;margin-bottom:12px;">
         <textarea id="rawEmailHtml" rows="5" placeholder="Vlož HTML z e-mailu 'Zhrnutie objednávky'..." style="width:100%;background:rgba(246,239,228,0.08);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px;font-size:12px;"></textarea>
@@ -468,6 +469,20 @@
     function togglePasteHtml() {
       const box = document.getElementById("pasteHtmlBox");
       box.style.display = box.style.display === "none" ? "block" : "none";
+    }
+
+    async function clearMealieChecked() {
+      if (!confirm("Zmazať všetky už odškrtnuté položky z Mealie zoznamu Tesco Nákup? (Neodškrtnuté položky ostanú nedotknuté.)")) return;
+      showToast("Čistím odškrtnuté položky v Mealie…");
+      try {
+        const res = await api("/api/mealie/clear-checked", {
+          method: "POST",
+          body: JSON.stringify({ older_than_hours: 0 })
+        });
+        showToast(`🧹 Hotovo! Zmazaných ${res.deleted} odškrtnutých položiek.`);
+      } catch (e) {
+        showToast("⚠️ " + e.message);
+      }
     }
 
     async function loadDelivery() {

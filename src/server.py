@@ -66,6 +66,7 @@ from shopping_prep import TESCO_MAP_PATH, build_cart_plan
 from tesco_email import (
     apply_reconciliation,
     build_reconciliation_preview,
+    clear_checked_shopping_items,
     fetch_latest_tesco_email_imap,
     load_deliveries_history,
     load_pending_delivery,
@@ -395,8 +396,20 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                 client = MealieClient()
                 push_shopping = bool(body.get("push_shopping", True))
                 overwrite = bool(body.get("overwrite", True))
+                if push_shopping:
+                    try:
+                        clear_checked_shopping_items(client, older_than_hours=24)
+                    except Exception:
+                        pass
                 apply_plan(client, push_shopping=push_shopping, overwrite=overwrite)
                 self._send_json({"ok": True})
+                return
+
+            if path == "/api/mealie/clear-checked":
+                client = MealieClient()
+                hours = int(body.get("older_than_hours", 0))
+                deleted = clear_checked_shopping_items(client, older_than_hours=hours)
+                self._send_json({"ok": True, "deleted": deleted})
                 return
 
             if path == "/api/tesco-map/update":

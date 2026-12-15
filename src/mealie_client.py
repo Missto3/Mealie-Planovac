@@ -233,6 +233,9 @@ class MealieClient:
     def update_shopping_item(self, item_id: str, item_payload: dict[str, Any]) -> dict[str, Any]:
         return self._request("PUT", f"/api/households/shopping/items/{item_id}", payload=item_payload)
 
+    def delete_shopping_item(self, item_id: str) -> Any:
+        return self._request("DELETE", f"/api/households/shopping/items/{item_id}")
+
 
 def run_connection_test() -> int:
     try:
