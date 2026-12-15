@@ -887,7 +887,7 @@ def _trigger_ha_entity_refresh() -> bool:
         req = urllib.request.Request(
             f"{ha_url}/api/services/homeassistant/update_entity",
             data=json.dumps(
-                {"entity_id": ["sensor.spajza_zasoby", "todo.kuchyna_mealie_tesco_nakup"]}
+                {"entity_id": ["sensor.spajza_zasoby", "sensor.spajza_spotreba_upozornenie", "todo.kuchyna_mealie_tesco_nakup"]}
             ).encode("utf-8"),
             headers={
                 "Authorization": f"Bearer {ha_token}",

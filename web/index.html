@@ -364,6 +364,7 @@
             </div>
             <div style="display:flex;gap:6px;">
               ${freezeBtn}
+              <button class="secondary small" title="Zjedené / minuté" onclick="consumeStock('${key}', '${item.name.replace(/'/g, "\\'")}')">✅</button>
               <button class="secondary small" onclick="adjustStock('${item.name.replace(/'/g, "\\'")}', ${Math.max(0, item.quantity - step)}, '${item.unit}')">−${step}</button>
               <button class="secondary small" onclick="adjustStock('${item.name.replace(/'/g, "\\'")}', ${item.quantity + step}, '${item.unit}')">+${step}</button>
             </div>
@@ -379,6 +380,16 @@
       });
       loadPantry();
       showToast(`🧊 ${name} označené ako zamrazené!`);
+    }
+
+    async function consumeStock(key, name) {
+      if (!confirm(`Označiť „${name}“ ako zjedené / minuté? (Zmizne z upozornení na spotrebu)`)) return;
+      await api("/api/inventory/consume", {
+        method: "POST",
+        body: JSON.stringify({ key })
+      });
+      loadPantry();
+      showToast(`✅ ${name} označené ako minuté!`);
     }
 
     async function adjustStock(name, qty, unit) {
@@ -687,6 +698,7 @@
           const perLine = perBadges ? `<div class="muted" style="margin-top:2px;">⏳ ${perBadges}</div>` : "";
           const shiftBtns = it.recipe_id ? `
             <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+              <button class="secondary small" onclick="markEaten('${it.recipe_slug}', ${it.recipe_scale || 1}, '${it.recipe_name.replace(/'/g, "\\'")}')">✅ Zjedené</button>
               <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','both')">⏭️ Posunúť</button>
               <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','misko')">👤 Miško</button>
               <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','alica')">👤 Alicka</button>
@@ -702,6 +714,22 @@
         }
       }
       el.innerHTML = html;
+    }
+
+    async function markEaten(slug, scale, name) {
+      if (!confirm(`Označiť „${name}“ ako zjedené a odrátať suroviny zo špajze?`)) return;
+      showToast("Odrátavam suroviny zo špajze…");
+      try {
+        const res = await api("/api/live-plan/mark-eaten", {
+          method: "POST",
+          body: JSON.stringify({ recipe_slug: slug, recipe_scale: scale })
+        });
+        const cnt = (res.deductions || []).length;
+        showToast(cnt ? `✅ Odrátaných ${cnt} surovín zo špajze!` : "✅ Hotovo (žiadne sledované zásoby na odrátanie).");
+        loadLivePlan();
+      } catch (e) {
+        showToast("⚠️ " + e.message);
+      }
     }
 
     async function previewShift(dateStr, entryType, mode) {

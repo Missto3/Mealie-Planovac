@@ -12,8 +12,11 @@ from typing import Any
 
 from inventory import (
     estimate_shelf_life_days,
+    export_for_ha,
     load_inventory,
     normalize_key,
+    save_inventory,
+    to_base_unit,
 )
 from mealie_client import MealieClient
 from tesco_email import _trigger_ha_entity_refresh
@@ -605,3 +608,68 @@ def apply_smart_reorder(client: MealieClient, days: int = 10) -> dict[str, Any]:
         "conflicts_before": preview["conflicts_before"],
         "conflicts_after": preview["conflicts_after"],
     }
+
+
+def mark_meal_eaten(
+    client: MealieClient,
+    recipe_slug: str,
+    recipe_scale: float = 1.0,
+) -> dict[str, Any]:
+    """
+    Odráta suroviny zjedeného receptu z virtuálnej špajze (data/inventory.json)
+    a okamžite obnoví HA senzory (sensor.spajza_zasoby + sensor.spajza_spotreba_upozornenie).
+    """
+    recipe = client.get_recipe(recipe_slug)
+    inv = load_inventory()
+    pantry_stock = inv.get("pantry_stock", {})
+    deductions: list[dict[str, Any]] = []
+
+    for ing in recipe.get("recipeIngredient") or []:
+        food = ing.get("food") or {}
+        raw_name = (food.get("name") or "").split("ALT:")[0].strip()
+        if not raw_name:
+            continue
+        k = normalize_key(raw_name)
+        matched_key = k if k in pantry_stock else None
+        if not matched_key:
+            for pk in pantry_stock:
+                if pk in k or k in pk:
+                    matched_key = pk
+                    break
+        if not matched_key:
+            continue
+
+        item = pantry_stock[matched_key]
+        qty_raw = float(ing.get("quantity") or 0.0) * max(0.1, float(recipe_scale or 1.0))
+        if qty_raw <= 0:
+            continue
+        unit_obj = ing.get("unit") or {}
+        unit_name = unit_obj.get("name") or unit_obj.get("abbreviation") or "ks"
+        qty_base, unit_base = to_base_unit(qty_raw, unit_name)
+        if item.get("unit") != unit_base and {item.get("unit"), unit_base} != {"g", "ml"}:
+            continue
+
+        before = int(round(float(item.get("quantity", 0))))
+        if before <= 0:
+            continue
+        after = max(0, int(round(before - qty_base)))
+        item["quantity"] = after
+        item["last_updated"] = date.today().isoformat()
+        if after == 0:
+            item.pop("expires_at", None)
+            item.pop("frozen", None)
+        deductions.append(
+            {
+                "name": item["name"],
+                "before": before,
+                "after": after,
+                "unit": item["unit"],
+            }
+        )
+
+    if deductions:
+        save_inventory(inv)
+        export_for_ha(inv, write_smb=False)
+        _trigger_ha_entity_refresh()
+
+    return {"ok": True, "deductions": deductions}

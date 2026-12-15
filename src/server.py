@@ -48,6 +48,7 @@ from live_plan import (
     apply_shift_meal,
     apply_smart_reorder,
     get_live_mealplan,
+    mark_meal_eaten,
     preview_shift_meal,
     preview_smart_reorder,
 )
@@ -64,6 +65,7 @@ from planner import (
 )
 from shopping_prep import TESCO_MAP_PATH, build_cart_plan
 from tesco_email import (
+    _trigger_ha_entity_refresh,
     apply_reconciliation,
     build_reconciliation_preview,
     clear_checked_shopping_items,
@@ -338,7 +340,38 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                     return
                 save_inventory(inv)
                 export_for_ha(inv, write_smb=False)
+                _trigger_ha_entity_refresh()
                 self._send_json({"ok": True, "item": updated})
+                return
+
+            if path == "/api/inventory/consume":
+                inv = load_inventory()
+                key = normalize_key(body.get("key") or body.get("name") or "")
+                item = inv.get("pantry_stock", {}).get(key)
+                if not item:
+                    self._send_json({"error": "Položka sa v špajzi nenašla."}, HTTPStatus.NOT_FOUND)
+                    return
+                if int(item.get("low_threshold", 0)) == 0:
+                    inv["pantry_stock"].pop(key, None)
+                else:
+                    item["quantity"] = 0
+                    item.pop("expires_at", None)
+                    item.pop("frozen", None)
+                    item["last_updated"] = date.today().isoformat()
+                save_inventory(inv)
+                export_for_ha(inv, write_smb=False)
+                _trigger_ha_entity_refresh()
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/live-plan/mark-eaten":
+                client = MealieClient()
+                slug = (body.get("recipe_slug") or "").strip()
+                if not slug:
+                    self._send_json({"error": "Chýba recipe_slug."}, HTTPStatus.BAD_REQUEST)
+                    return
+                res = mark_meal_eaten(client, slug, float(body.get("recipe_scale") or 1.0))
+                self._send_json(res)
                 return
 
             if path == "/api/live-plan/shift-preview":
