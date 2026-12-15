@@ -84,6 +84,19 @@ HOUSEHOLD_KEYWORDS: dict[str, tuple[str, int]] = {
     "vrecka do kosa": ("Vrecká do koša", 30),
 }
 
+# Synonymá medzi Mealie / ručnými názvami a Tesco názvami v e-maile
+DELIVERY_SYNONYMS: dict[str, list[str]] = {
+    "cvikla": ["repa cervena", "cervena repa"],
+    "hlavkovy salat": ["ladovy salat"],
+    "kysle uhorky": ["giana uhorky", "uhorky 6-9 cm", "uhorka zavarana"],
+    "uhorka zavarana": ["giana uhorky", "uhorky 6-9 cm"],
+    "mrazeny karfiol": ["tesco karfiol", "karfiol"],
+    "kukurica z konzervy": ["tesco kukurica", "kukurica"],
+    "hrasok z konzervy": ["tesco hrasok", "hrasok"],
+    "olej na maso": ["olej"],
+    "milbona high protein puding": ["proteinovy puding"],
+}
+
 # Kategórie v Tesco e-maile
 KNOWN_CATEGORIES = {
     "chladene",
@@ -573,7 +586,7 @@ def build_reconciliation_preview(
                         }
                     )
 
-        # 3. Párovanie na Mealie 'Tesco Nákup' (odškrtnutie)
+        # 3. Párovanie na Mealie 'Tesco Nákup' (odškrtnutie doručených položiek)
         for s_item in shopping_items:
             if s_item["id"] in matched_mealie_ids:
                 continue
@@ -582,6 +595,12 @@ def build_reconciliation_preview(
             if s_key in map_keys:
                 score = 1.0
             else:
+                # Skús synonymá (napr. cvikla -> repa cervena, kysle uhorky -> giana uhorky)
+                for syn in DELIVERY_SYNONYMS.get(s_key, []):
+                    if syn in p_norm:
+                        score = 0.95
+                        break
+            if score < 0.65:
                 mapped_name = (tesco_map.get(s_key) or {}).get("product_name", "")
                 score = _similarity_score(p_name, s_key, mapped_name)
             if score >= 0.65:
@@ -595,6 +614,43 @@ def build_reconciliation_preview(
                         "approved": True,
                     }
                 )
+
+    # 4. Položky v Mealie 'Tesco Nákup', ktoré sa nekupovali lebo sú už doma v špajzi
+    #    alebo patria medzi vždy ignorované / nekupované (bulgur, ryžové chlebíky, rukola)
+    ignore_keys = {normalize_key(x) for x in pantry_cfg.get("always_ignore_in_shopping", [])}
+    never_buy_keys = {normalize_key(x) for x in pantry_cfg.get("never_buy_prefer_alt", {}).keys()} | {"rukola"}
+    unavail_norms = [normalize_key(u["product_name"]) for u in parsed_order.get("unavailable", [])]
+
+    for s_item in shopping_items:
+        if s_item["id"] in matched_mealie_ids:
+            continue
+        s_key = s_item["key"]
+        # Nikdy neodškrtávaj položku, ktorá bola v e-maile ako nedostupná
+        if any(s_key in un or un in s_key for un in unavail_norms if un):
+            continue
+
+        reason: str | None = None
+        if s_key in ignore_keys or s_key in never_buy_keys:
+            reason = "nekupuje sa (pravidlo)"
+        else:
+            pantry_lookup_keys = [s_key] + DELIVERY_SYNONYMS.get(s_key, [])
+            for pk in pantry_lookup_keys:
+                stock = pantry_stock.get(pk)
+                if stock and float(stock.get("quantity", 0)) > 0:
+                    reason = f"máme v špajzi ({stock['quantity']} {stock['unit']})"
+                    break
+
+        if reason:
+            matched_mealie_ids.add(s_item["id"])
+            mealie_checkoffs.append(
+                {
+                    "mealie_item_id": s_item["id"],
+                    "display": s_item["display"],
+                    "key": s_key,
+                    "matched_product": reason,
+                    "approved": True,
+                }
+            )
 
     # Nedostupné položky (vždy len na upozornenie, neodškrtávajú sa)
     unavailable_review = []
