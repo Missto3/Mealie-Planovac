@@ -334,6 +334,7 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                     "skip_if_out_of_stock",
                     "must_include_any",
                     "must_exclude",
+                    "aliases",
                 ):
                     if field in body:
                         entry[field] = body[field]

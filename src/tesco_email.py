@@ -399,10 +399,15 @@ def _similarity_score(product_name: str, target_key: str, mapped_product_name: s
 
 
 def _match_tesco_map_keys(product_name: str, tesco_map_items: dict[str, Any]) -> list[str]:
+    p_norm = normalize_key(product_name)
     scored: list[tuple[float, str]] = []
     for key, entry in tesco_map_items.items():
         mapped_name = entry.get("product_name") or ""
         score = _similarity_score(product_name, key, mapped_name)
+        for alias in entry.get("aliases") or []:
+            a_norm = normalize_key(str(alias))
+            if a_norm and (a_norm in p_norm or p_norm in a_norm):
+                score = max(score, 0.96)
         if score >= 0.65:
             scored.append((score, key))
     scored.sort(key=lambda x: x[0], reverse=True)
@@ -595,9 +600,14 @@ def build_reconciliation_preview(
             if s_key in map_keys:
                 score = 1.0
             else:
-                # Skús synonymá (napr. cvikla -> repa cervena, kysle uhorky -> giana uhorky)
-                for syn in DELIVERY_SYNONYMS.get(s_key, []):
-                    if syn in p_norm:
+                # Skús synonymá (z DELIVERY_SYNONYMS aj používateľské aliases z tesco_map.json)
+                dynamic_syns = list(DELIVERY_SYNONYMS.get(s_key, []))
+                for tk, tentry in tesco_map.items():
+                    t_aliases = [normalize_key(str(a)) for a in (tentry.get("aliases") or []) if str(a).strip()]
+                    if s_key == tk or s_key in t_aliases:
+                        dynamic_syns.extend([tk] + t_aliases)
+                for syn in dynamic_syns:
+                    if syn and (syn in p_norm or syn in map_keys):
                         score = 0.95
                         break
             if score < 0.65:

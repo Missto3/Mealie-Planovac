@@ -358,15 +358,23 @@
         .filter(([k, v]) => !q || k.includes(q) || (v.product_name || "").toLowerCase().includes(q))
         .sort((a, b) => a[0].localeCompare(b[0]));
 
-      el.innerHTML = entries.map(([key, item]) => `
+      el.innerHTML = entries.map(([key, item]) => {
+        const aliases = (item.aliases || []).join(", ");
+        const aliasLine = aliases ? `<div class="muted" style="color:#ffc94d;">Synonymá: ${aliases}</div>` : "";
+        return `
         <div class="map-row">
           <div style="flex:1;">
             <div><b>${key}</b> <span class="muted">(${item.mode || 'fixed_url'} · ${item.package_size || '?'} ${item.package_unit || ''})</span></div>
             <div class="muted">${item.product_name || ''}</div>
+            ${aliasLine}
             <div class="muted" style="word-break:break-all;">${item.tesco_url || '(vyhľadávanie)'}</div>
           </div>
-          <button class="secondary small" onclick="editTescoUrl('${key}')">✎ URL</button>
-        </div>`).join("");
+          <div style="display:flex;gap:6px;flex-direction:column;">
+            <button class="secondary small" onclick="editTescoUrl('${key}')">✎ URL</button>
+            <button class="secondary small" onclick="editTescoAliases('${key}')">🏷️ Synonymá</button>
+          </div>
+        </div>`;
+      }).join("");
     }
 
     async function editTescoUrl(key) {
@@ -379,6 +387,20 @@
       });
       loadTescoMap();
       showToast(`URL pre "${key}" uložená!`);
+    }
+
+    async function editTescoAliases(key) {
+      const cur = cachedTescoMap[key] || {};
+      const curStr = (cur.aliases || []).join(", ");
+      const raw = prompt(`Synonymá pre "${key}" (oddelené čiarkou, napr. cvikla, repa):`, curStr);
+      if (raw === null) return;
+      const aliases = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      await api("/api/tesco-map/update", {
+        method: "POST",
+        body: JSON.stringify({ key, aliases })
+      });
+      loadTescoMap();
+      showToast(`Synonymá pre "${key}" uložené!`);
     }
 
     let cachedDelivery = null;
