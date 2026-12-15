@@ -20,6 +20,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from inventory import estimate_shelf_life_days, normalize_key
 from mealie_client import MealieClient, PROJECT_ROOT
 
 RULES_PATH = PROJECT_ROOT / "config" / "mealplan_rules.json"
@@ -132,6 +133,72 @@ def pick_recipes_for_slot(
     return chosen
 
 
+def _recipe_freshness_priority(recipe: dict[str, Any] | None, full_recipe: dict[str, Any] | None) -> int:
+    """
+    Priorita poradia v 8-dňovom pláne podľa čerstvosti surovín:
+    1 = čerstvé pečivo (kaiserka, kornbageta, bageta) -> vždy na prvé dni (1–2)
+    2 = čerstvé mäso / šalát -> skoršie dni (1–4)
+    3 = ostatné (toustový chlieb, mrazené, konzervy, trvanlivé) -> neskoršie dni
+    """
+    if not recipe or not full_recipe:
+        return 3
+    best = 3
+    for ing in full_recipe.get("recipeIngredient") or []:
+        food = ing.get("food") or {}
+        name = (food.get("name") or "").split("ALT:")[0].strip()
+        if not name:
+            continue
+        k = normalize_key(name)
+        days = estimate_shelf_life_days(k)
+        if days is None:
+            continue
+        if days <= 2:
+            return 1
+        if days <= 4:
+            best = min(best, 2)
+    return best
+
+
+def _sort_slot_by_freshness(
+    client: MealieClient,
+    chosen: list[dict[str, Any] | None],
+    date_blocks: list[list[date]],
+    rules: dict[str, Any],
+) -> list[dict[str, Any] | None]:
+    """
+    Zoradí vybrané bloky v rámci slotu tak, aby recepty s čerstvým pečivom/mäsom
+    boli na začiatku 8-dňového cyklu. Víkendové recepty (Palacinky) ostávajú na víkende.
+    """
+    fixed_indices: set[int] = set()
+    movable_indices: list[int] = []
+    for idx, rec in enumerate(chosen):
+        if rec and is_weekend_only_recipe(rec, rules):
+            fixed_indices.add(idx)
+        else:
+            movable_indices.append(idx)
+
+    if len(movable_indices) <= 1:
+        return chosen
+
+    scored: list[tuple[int, int, dict[str, Any] | None]] = []
+    for idx in movable_indices:
+        rec = chosen[idx]
+        full_rec = None
+        if rec and rec.get("slug"):
+            try:
+                full_rec = client.get_recipe(rec["slug"])
+            except Exception:
+                full_rec = None
+        prio = _recipe_freshness_priority(rec, full_rec)
+        scored.append((prio, idx, rec))
+
+    scored.sort(key=lambda x: (x[0], x[1]))
+    result = list(chosen)
+    for target_idx, (_, _, rec) in zip(movable_indices, scored):
+        result[target_idx] = rec
+    return result
+
+
 def propose_plan(
     client: MealieClient,
     start_date: date,
@@ -175,6 +242,7 @@ def propose_plan(
         chosen_recipes = pick_recipes_for_slot(
             candidates, recent_recipe_ids, date_blocks, rules, rng
         )
+        chosen_recipes = _sort_slot_by_freshness(client, chosen_recipes, date_blocks, rules)
 
         for block_idx, block_dates in enumerate(date_blocks):
             recipe = chosen_recipes[block_idx] if block_idx < len(chosen_recipes) else None
