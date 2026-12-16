@@ -7,7 +7,7 @@ Správa živého aktuálneho jedálnička v Mealie (záložka 'Aktuálny plán')
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from inventory import (
@@ -673,3 +673,96 @@ def mark_meal_eaten(
         _trigger_ha_entity_refresh()
 
     return {"ok": True, "deductions": deductions}
+
+
+def auto_deduct_past_meals(
+    client: MealieClient,
+    inv: dict[str, Any],
+    hours_threshold: int = 48,
+) -> bool:
+    """
+    Automaticky odráta zo špajze suroviny jedál, od ktorých prešlo >= 48 hodín
+    a neboli posunuté (bez potreby ručného odklikávania jedál).
+    Beží max 1× za 30 minút, každé meal_id odráta najviac raz.
+    """
+    now = datetime.now()
+    last_chk = inv.get("last_auto_deduct_check")
+    if last_chk:
+        try:
+            if (now - datetime.fromisoformat(last_chk)).total_seconds() < 1800:
+                return False
+        except ValueError:
+            pass
+
+    inv["last_auto_deduct_check"] = now.isoformat(timespec="seconds")
+    cutoff_day = date.today() - timedelta(days=max(1, hours_threshold // 24))
+    start_day = cutoff_day - timedelta(days=6)
+
+    items = client.get_mealplans(start_day, cutoff_day)
+    done_ids: list[str] = [str(x) for x in inv.get("auto_deducted_meals", [])]
+    done_set = set(done_ids)
+    pantry_stock = inv.get("pantry_stock", {})
+    recipe_cache: dict[str, dict[str, Any]] = {}
+    changed = False
+
+    for it in items:
+        meal_id = str(it.get("id") or "")
+        rec_summary = it.get("recipe") or {}
+        slug = rec_summary.get("slug")
+        if not meal_id or not slug or meal_id in done_set:
+            continue
+
+        if slug not in recipe_cache:
+            try:
+                recipe_cache[slug] = client.get_recipe(slug)
+            except Exception:
+                recipe_cache[slug] = {}
+        recipe = recipe_cache.get(slug) or {}
+        if not recipe:
+            continue
+
+        scale = max(0.1, float(it.get("recipeScale") or 1.0))
+        for ing in recipe.get("recipeIngredient") or []:
+            food = ing.get("food") or {}
+            raw_name = (food.get("name") or "").split("ALT:")[0].strip()
+            if not raw_name:
+                continue
+            k = normalize_key(raw_name)
+            matched_key = k if k in pantry_stock else None
+            if not matched_key:
+                for pk in list(pantry_stock.keys()):
+                    if pk in k or k in pk:
+                        matched_key = pk
+                        break
+            if not matched_key:
+                continue
+
+            stock = pantry_stock[matched_key]
+            qty_raw = float(ing.get("quantity") or 0.0) * scale
+            if qty_raw <= 0:
+                continue
+            unit_obj = ing.get("unit") or {}
+            unit_name = unit_obj.get("name") or unit_obj.get("abbreviation") or "ks"
+            qty_base, unit_base = to_base_unit(qty_raw, unit_name)
+            if stock.get("unit") != unit_base and {stock.get("unit"), unit_base} != {"g", "ml"}:
+                continue
+
+            before = int(round(float(stock.get("quantity", 0))))
+            if before <= 0:
+                continue
+            after = max(0, int(round(before - qty_base)))
+            if after == 0 and int(stock.get("low_threshold", 0)) == 0:
+                pantry_stock.pop(matched_key, None)
+            else:
+                stock["quantity"] = after
+                stock["last_updated"] = date.today().isoformat()
+                if after == 0:
+                    stock.pop("expires_at", None)
+                    stock.pop("frozen", None)
+            changed = True
+
+        done_ids.append(meal_id)
+        done_set.add(meal_id)
+
+    inv["auto_deducted_meals"] = done_ids[-200:]
+    return changed

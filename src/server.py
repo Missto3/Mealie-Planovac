@@ -47,6 +47,7 @@ from inventory import (
 from live_plan import (
     apply_shift_meal,
     apply_smart_reorder,
+    auto_deduct_past_meals,
     get_live_mealplan,
     mark_meal_eaten,
     preview_shift_meal,
@@ -224,6 +225,11 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
             if path == "/api/ha-inventory":
                 inv = load_inventory()
                 changed = apply_daily_consumption(inv) or _backfill_expiries(inv)
+                try:
+                    if auto_deduct_past_meals(MealieClient(), inv, hours_threshold=48):
+                        changed = True
+                except Exception:
+                    pass
                 if changed:
                     save_inventory(inv)
                 self._send_json(build_ha_payload(inv))
@@ -232,6 +238,11 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
             if path == "/api/inventory":
                 inv = load_inventory()
                 changed = apply_daily_consumption(inv) or _backfill_expiries(inv)
+                try:
+                    if auto_deduct_past_meals(MealieClient(), inv, hours_threshold=48):
+                        changed = True
+                except Exception:
+                    pass
                 if changed:
                     save_inventory(inv)
                 self._send_json(inv)

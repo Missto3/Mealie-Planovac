@@ -698,7 +698,6 @@
           const perLine = perBadges ? `<div class="muted" style="margin-top:2px;">⏳ ${perBadges}</div>` : "";
           const shiftBtns = it.recipe_id ? `
             <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
-              <button class="secondary small" onclick="markEaten('${it.recipe_slug}', ${it.recipe_scale || 1}, '${it.recipe_name.replace(/'/g, "\\'")}')">✅ Zjedené</button>
               <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','both')">⏭️ Posunúť</button>
               <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','misko')">👤 Miško</button>
               <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','alica')">👤 Alicka</button>
@@ -836,10 +835,17 @@
       }
     }
 
-    // Predvyplň zajtrajší dátum
+    // Predvyplň zajtrajší dátum + podpora ?tab=pantry / delivery / planner / tesco
     const tmr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     document.getElementById("startDate").value = tmr;
-    loadLivePlan();
+    const initTab = new URLSearchParams(window.location.search).get("tab");
+    if (initTab && document.getElementById("tab-" + initTab)) {
+      const btn = document.querySelector(`.tab-btn[onclick*="'${initTab}'"]`);
+      if (btn) switchTab(initTab, btn);
+      else loadLivePlan();
+    } else {
+      loadLivePlan();
+    }
   </script>
 </body>
 </html>
