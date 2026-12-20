@@ -235,7 +235,26 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                     pass
                 if changed:
                     save_inventory(inv)
-                self._send_json(build_ha_payload(inv))
+                payload = build_ha_payload(inv)
+                try:
+                    pending = load_pending_delivery()
+                    if (
+                        pending
+                        and pending.get("status") == "pending_confirmation"
+                        and not pending.get("already_confirmed")
+                    ):
+                        ord_info = pending.get("order") or {}
+                        payload["pending_delivery"] = {
+                            "order_number": ord_info.get("order_number"),
+                            "delivery_date": ord_info.get("delivery_date"),
+                            "substitutions_count": int(ord_info.get("substitutions_count") or 0),
+                            "unavailable_count": int(ord_info.get("unavailable_count") or 0),
+                        }
+                    else:
+                        payload["pending_delivery"] = None
+                except Exception:
+                    payload["pending_delivery"] = None
+                self._send_json(payload)
                 return
 
             if path == "/api/inventory":
@@ -598,8 +617,8 @@ def _notify_ha(title: str, message: str, url: str = "https://planovac.tyvymysli.
     except Exception:
         pass
 
-    # 2. Voliteľná mobilná notifikácia (napr. HA_NOTIFY_SERVICE=notify/mobile_app_pixel_9_pro alebo notify/notify)
-    notify_svc = os.environ.get("HA_NOTIFY_SERVICE", "notify/notify").strip().lstrip("/")
+    # 2. Voliteľná mobilná notifikácia (default notify/obaja — rovnako ako práčka)
+    notify_svc = os.environ.get("HA_NOTIFY_SERVICE", "notify/obaja").strip().lstrip("/")
     if "/" in notify_svc:
         try:
             req = urllib.request.Request(
