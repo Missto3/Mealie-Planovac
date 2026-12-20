@@ -24,9 +24,12 @@ import json
 import os
 import random
 import sys
+import threading
+import time
 import traceback
+import urllib.request
 import zipfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -508,6 +511,11 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if path == "/api/tesco-delivery/auto-check":
+                result = run_daily_maintenance()
+                self._send_json({"ok": True, **result})
+                return
+
             if path == "/api/tesco-delivery/fetch-imap":
                 fetched = fetch_latest_tesco_email_imap()
                 parsed = parse_tesco_delivery_html(fetched["html"])
@@ -558,12 +566,156 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
         sys.stdout.flush()
 
 
+def _notify_ha(title: str, message: str, url: str = "https://planovac.tyvymysli.eu/?tab=delivery") -> bool:
+    """Pošle info/upozornenie cez Home Assistant (persistent_notification + mobilná notifikácia ak je nastavená)."""
+    load_env()
+    ha_url = os.environ.get("HA_URL", "").strip().rstrip("/")
+    ha_token = os.environ.get("HA_TOKEN", "").strip()
+    if not ha_url or not ha_token:
+        return False
+
+    headers = {
+        "Authorization": f"Bearer {ha_token}",
+        "Content-Type": "application/json",
+    }
+    ok = False
+    # 1. Trvalá notifikácia v HA
+    try:
+        req = urllib.request.Request(
+            f"{ha_url}/api/services/persistent_notification/create",
+            data=json.dumps(
+                {
+                    "notification_id": "mealie_tesco_delivery",
+                    "title": title,
+                    "message": f"{message}\n\n[Otvoriť Doručenie]({url})",
+                }
+            ).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            ok = 200 <= resp.status < 300
+    except Exception:
+        pass
+
+    # 2. Voliteľná mobilná notifikácia (napr. HA_NOTIFY_SERVICE=notify/mobile_app_pixel_9_pro alebo notify/notify)
+    notify_svc = os.environ.get("HA_NOTIFY_SERVICE", "notify/notify").strip().lstrip("/")
+    if "/" in notify_svc:
+        try:
+            req = urllib.request.Request(
+                f"{ha_url}/api/services/{notify_svc}",
+                data=json.dumps(
+                    {
+                        "title": title,
+                        "message": message,
+                        "data": {"clickAction": url, "url": url},
+                    }
+                ).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                ok = ok or (200 <= resp.status < 300)
+        except Exception:
+            pass
+    return ok
+
+
+def run_daily_maintenance() -> dict[str, Any]:
+    """
+    Denná automatická údržba (Možnosť B):
+    1. Vyčistí odškrtnuté položky v Mealie 'Tesco Nákup' staršie než 24 h.
+    2. Skontroluje Gmail IMAP (Nakupy/Tesco) na nový e-mail o doručení:
+       - ak už bol potvrdený -> nerobí nič
+       - ak má 0 zámen a 0 nedodaných -> automaticky potvrdí (špajza + Mealie) a pošle info notifikáciu
+       - ak má >= 1 zámenu alebo nedodanú -> NEPOTVRDÍ, uloží náhľad a pošle upozornenie na ručnú kontrolu
+    """
+    summary: dict[str, Any] = {
+        "ran_at": datetime.now().isoformat(timespec="seconds"),
+        "cleaned_old_checked": 0,
+        "delivery_status": "skipped",
+    }
+    client: MealieClient | None = None
+    try:
+        client = MealieClient()
+        deleted = clear_checked_shopping_items(client, older_than_hours=24)
+        summary["cleaned_old_checked"] = deleted
+        if deleted:
+            print(f"[AutoCheck] Vyčistených starých odškrtnutých položiek (>24h): {deleted}")
+    except Exception as exc:
+        summary["cleanup_error"] = str(exc)
+        print(f"[AutoCheck] Chyba pri čistení Mealie: {exc}")
+
+    # Kontrola Gmail IMAP
+    try:
+        fetched = fetch_latest_tesco_email_imap()
+        parsed = parse_tesco_delivery_html(fetched["html"])
+        preview = build_reconciliation_preview(parsed, client=client)
+        order = preview.get("order") or {}
+        order_num = order.get("order_number") or "?"
+        unavail = int(order.get("unavailable_count") or 0)
+        subs = int(order.get("substitutions_count") or 0)
+
+        if preview.get("already_confirmed"):
+            summary["delivery_status"] = "already_confirmed"
+            summary["order_number"] = order_num
+            return summary
+
+        if unavail == 0 and subs == 0:
+            result = apply_reconciliation(preview, client=client)
+            added_cnt = len(result.get("applied_pantry") or [])
+            checked_cnt = len(result.get("checked_off_mealie") or [])
+            summary["delivery_status"] = "auto_confirmed"
+            summary["order_number"] = order_num
+            summary["applied_pantry"] = added_cnt
+            summary["checked_off_mealie"] = checked_cnt
+            msg = f"Objednávka {order_num} bez zámen a nedodaných: +{added_cnt} položiek do špajze, {checked_cnt} odškrtnutých v Mealie."
+            print(f"[AutoCheck] {msg}")
+            _notify_ha("✅ Tesco nákup spracovaný", msg)
+        else:
+            save_pending_delivery(preview)
+            summary["delivery_status"] = "needs_review"
+            summary["order_number"] = order_num
+            summary["unavailable_count"] = unavail
+            summary["substitutions_count"] = subs
+            msg = f"Objednávka {order_num}: {subs} zámen, {unavail} nedodaných položiek. Skontroluj a potvrď v karte Doručenie."
+            print(f"[AutoCheck] {msg}")
+            _notify_ha("⚠️ Tesco nákup na kontrolu", msg)
+    except Exception as exc:
+        summary["delivery_status"] = "imap_error"
+        summary["delivery_error"] = str(exc)
+        print(f"[AutoCheck] IMAP kontrola preskočená / chyba: {exc}")
+
+    return summary
+
+
+def _daily_scheduler_loop() -> None:
+    """Spúšťa run_daily_maintenance() 1× denne (default o 19:00 alebo prvá dostupná kontrola po 19:00)."""
+    target_hour = int(os.environ.get("DAILY_CHECK_HOUR", "19"))
+    last_run_date: str | None = None
+    # Krátke oneskorenie po štarte servera
+    time.sleep(20)
+    while True:
+        try:
+            now = datetime.now()
+            today_str = now.date().isoformat()
+            if last_run_date != today_str and now.hour >= target_hour:
+                print(f"[AutoCheck] Spúšťam dennú údržbu pre {today_str} ({now.strftime('%H:%M')})…")
+                run_daily_maintenance()
+                last_run_date = today_str
+        except Exception as exc:
+            print(f"[AutoCheck] Neočakávaná chyba plánovača: {exc}")
+        time.sleep(900)  # kontrola každých 15 minút
+
+
 def main() -> None:
     load_env()
     host = os.environ.get("SERVER_HOST", "0.0.0.0")
     port = int(os.environ.get("SERVER_PORT", "8765"))
+    t = threading.Thread(target=_daily_scheduler_loop, name="daily-auto-check", daemon=True)
+    t.start()
     httpd = ThreadingHTTPServer((host, port), MealieTescoHandler)
-    print(f"Mealie-Tesco server beží na http://{host}:{port}")
+    print(f"Mealie-Tesco server beží na http://{host}:{port} (denná kontrola o {os.environ.get('DAILY_CHECK_HOUR', '19')}:00)")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
