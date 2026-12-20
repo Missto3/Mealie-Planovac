@@ -1,3 +1,13 @@
+function isVersionNewer(remoteVer, localVer) {
+  const r = String(remoteVer || "").split(".").map((n) => parseInt(n, 10) || 0);
+  const l = String(localVer || "").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(r.length, l.length); i++) {
+    if ((r[i] || 0) > (l[i] || 0)) return true;
+    if ((r[i] || 0) < (l[i] || 0)) return false;
+  }
+  return false;
+}
+
 async function checkExtensionVersion(serverUrl) {
   const localVer = chrome.runtime.getManifest().version;
   const verEl = document.getElementById("extVer");
@@ -8,7 +18,7 @@ async function checkExtensionVersion(serverUrl) {
     const info = await res.json();
     const remoteVer = info.extension_version;
     const banner = document.getElementById("updateBanner");
-    if (remoteVer && remoteVer !== localVer && banner) {
+    if (remoteVer && isVersionNewer(remoteVer, localVer) && banner) {
       banner.style.display = "block";
       banner.innerHTML = `⬆️ Nová verzia <b>v${remoteVer}</b> (máš v${localVer}) — <a href="${serverUrl.replace(/\/+$/, "")}/api/extension.zip" target="_blank" style="color:#ffc94d;font-weight:700;">Stiahnuť .zip</a>`;
     }
@@ -42,9 +52,13 @@ document.getElementById("fetchServerBtn").addEventListener("click", async () => 
       key: x.key,
       name: x.name,
       qty: x.tesco?.packages_to_buy || 1,
+      needed_qty: x.net_needed_qty || x.tesco?.needed_qty || null,
+      unit: x.unit || x.tesco?.needed_unit || "ks",
+      prefer_weight: Boolean(x.tesco?.prefer_weight),
       url: x.tesco?.tesco_url || null,
       alt_url: x.tesco?.alt_tesco_url || null,
-      mode: x.tesco?.mode || null,
+      mode: x.tesco?.mode || "best_value_search",
+      sort_by_unit_price: true,
       skip_if_out_of_stock: Boolean(x.tesco?.skip_if_out_of_stock),
       must_include_any: x.tesco?.must_include_any || [],
       must_exclude: x.tesco?.must_exclude || [],

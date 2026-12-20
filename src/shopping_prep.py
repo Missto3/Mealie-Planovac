@@ -148,6 +148,8 @@ def build_cart_plan(client: MealieClient) -> dict[str, Any]:
             tesco_info = {
                 "mapped": True,
                 "mode": mapped.get("mode") or "fixed_url",
+                "sort_by_unit_price": (mapped.get("mode") == "best_value_search") or bool(mapped.get("sort_by_unit_price", False)),
+                "prefer_weight": bool(mapped.get("prefer_weight", False)),
                 "product_name": mapped.get("product_name"),
                 "tesco_url": mapped.get("tesco_url"),
                 "alt_tesco_url": mapped.get("alt_tesco_url"),
@@ -158,16 +160,23 @@ def build_cart_plan(client: MealieClient) -> dict[str, Any]:
                 "package_size": pkg_size,
                 "package_unit": pkg_unit,
                 "packages_to_buy": packages,
+                "needed_qty": round(net_needed, 1),
+                "needed_unit": needed_unit,
             }
         else:
             tesco_info = {
                 "mapped": False,
+                "mode": "best_value_search",
+                "sort_by_unit_price": True,
+                "prefer_weight": False,
                 "product_name": None,
                 "tesco_url": None,
                 "search_query": primary_name,
                 "package_size": None,
                 "package_unit": None,
                 "packages_to_buy": max(1, math.ceil(net_needed)) if needed_unit == "ks" else None,
+                "needed_qty": round(net_needed, 1),
+                "needed_unit": needed_unit,
             }
 
         to_buy.append(

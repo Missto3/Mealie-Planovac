@@ -320,6 +320,11 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                 unit = (body.get("unit") or "g").strip()
                 low = body.get("low_threshold")
                 daily = body.get("daily_consumption")
+                frozen = body.get("frozen")
+                expires_at = body.get("expires_at")
+                is_frozen = bool(frozen) if frozen is not None else None
+                if is_frozen and not expires_at:
+                    expires_at = (date.today() + timedelta(days=60)).isoformat()
                 set_pantry_stock(
                     inv,
                     name,
@@ -327,9 +332,12 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
                     unit,
                     low_threshold=float(low) if low not in (None, "") else None,
                     daily_consumption=int(daily) if daily not in (None, "") else None,
+                    expires_at=expires_at,
+                    frozen=is_frozen,
                 )
                 save_inventory(inv)
                 export_for_ha(inv, write_smb=False)
+                _trigger_ha_entity_refresh()
                 self._send_json({"ok": True, "inventory": inv})
                 return
 
@@ -345,9 +353,12 @@ class MealieTescoHandler(BaseHTTPRequestHandler):
             if path == "/api/inventory/freeze":
                 inv = load_inventory()
                 key = body.get("key") or body.get("name") or ""
-                updated = freeze_pantry_item(inv, key)
+                amount_raw = body.get("amount")
+                amount = float(amount_raw) if amount_raw not in (None, "") else None
+                consume_rest = bool(body.get("consume_rest", True))
+                updated = freeze_pantry_item(inv, key, amount=amount, consume_rest=consume_rest)
                 if not updated:
-                    self._send_json({"error": "Položka sa v špajzi nenašla."}, HTTPStatus.NOT_FOUND)
+                    self._send_json({"error": "Položka sa v špajzi nenašla alebo množstvo je 0."}, HTTPStatus.NOT_FOUND)
                     return
                 save_inventory(inv)
                 export_for_ha(inv, write_smb=False)

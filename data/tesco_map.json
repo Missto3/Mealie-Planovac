@@ -155,11 +155,10 @@
       "package_unit": "g"
     },
     "paradajky": {
-      "product_name": "Paradajky (cca 8–10 veľkých ks za týždeň, alebo 6 veľkých + 1× cherry)",
+      "product_name": "Paradajky voľné (~120 g/ks — na 720 g kúpi 6 ks)",
       "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/120500234",
-      "package_size": 900,
-      "package_unit": "g",
-      "max_packages": 1
+      "package_size": 120,
+      "package_unit": "g"
     },
     "jablko": {
       "product_name": "Jablká Gala ukladané",
@@ -168,10 +167,11 @@
       "package_unit": "ks"
     },
     "zemiaky": {
-      "product_name": "Zemiaky voľné (206711681, po kusoch ~150 g/ks)",
+      "product_name": "Zemiaky voľné neskoré (206711681, prepnúť na Hmotnosť v kg)",
       "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/206711681",
-      "package_size": 150,
-      "package_unit": "g"
+      "package_size": 1000,
+      "package_unit": "g",
+      "prefer_weight": true
     },
     "ladovy salat": {
       "product_name": "Tesco Ľadový šalát",
@@ -309,6 +309,63 @@
       "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/213905677",
       "package_size": 330,
       "package_unit": "g"
+    },
+    "toaletny papier": {
+      "product_name": "Toaletný papier 3-vrstvový (220341511)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/220341511",
+      "package_size": 1,
+      "package_unit": "ks"
+    },
+    "vianocne oplatky": {
+      "product_name": "Vianočné oplátky (ak nie sú, preskočiť — nekupovať veniec)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/2002020240643",
+      "alt_tesco_url": null,
+      "skip_if_out_of_stock": true,
+      "package_size": 1,
+      "package_unit": "ks"
+    },
+    "stuzeny tuk (cera)": {
+      "mode": "best_value_search",
+      "product_name": "Cera stužený tuk 250 g",
+      "search_query": "Cera",
+      "must_include_any": ["cera", "stužený", "stuzeny"],
+      "must_exclude": ["krekry", "tuc", "keksy", "sušienky", "susienky"],
+      "package_size": 250,
+      "package_unit": "g"
+    },
+    "muka hruba": {
+      "mode": "best_value_search",
+      "product_name": "Hrubá múka (najnižšia €/kg)",
+      "search_query": "hruba muka",
+      "must_include_any": ["hrubá", "hruba"],
+      "must_exclude": ["polohrubá", "polohruba", "hladká", "hladka", "krupica"],
+      "package_size": 1000,
+      "package_unit": "g"
+    },
+    "majoneza": {
+      "mode": "best_value_search",
+      "product_name": "Majonéza (najnižšia €/kg, radšej viac ako menej)",
+      "search_query": "majoneza",
+      "must_include_any": ["majonéza", "majoneza"],
+      "must_exclude": ["vegan", "vegánska", "veganska"],
+      "package_size": 380,
+      "package_unit": "g"
+    },
+    "tatarska omacka": {
+      "mode": "best_value_search",
+      "product_name": "Tatárska omáčka (najnižšia €/kg, radšej viac ako menej)",
+      "search_query": "tatarska omacka",
+      "must_include_any": ["tatárska", "tatarska"],
+      "must_exclude": ["vegan", "vegánska", "veganska"],
+      "package_size": 380,
+      "package_unit": "g"
+    },
+    "udena klobasa": {
+      "product_name": "Klobása s údenou slaninou (124001007)",
+      "tesco_url": "https://potravinydomov.itesco.sk/shop/sk-SK/products/124001007",
+      "skip_if_out_of_stock": true,
+      "package_size": 1,
+      "package_unit": "ks"
     }
   },
   "price_policy": "Vždy uprednostniť najlepší pomer cena/výkon (jednotková cena €/kg alebo €/l)."

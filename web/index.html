@@ -106,6 +106,57 @@
     .muted { color: var(--muted); font-size: 12px; }
     .low { color: var(--red); font-weight: 700; }
     .ok { color: var(--green); font-weight: 700; }
+    .pantry-toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin: 10px 0 12px 0;
+      padding-top: 10px;
+      border-top: 1px solid rgba(246, 239, 228, 0.1);
+    }
+    .pantry-chip {
+      background: rgba(246, 239, 228, 0.08);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pantry-chip.active {
+      background: var(--cream);
+      color: #120e15;
+      border-color: var(--cream);
+    }
+    .stock-item {
+      border-bottom: 1px solid rgba(246, 239, 228, 0.08);
+    }
+    .stock-item:last-child { border-bottom: none; }
+    .stock-item .stock-row { border-bottom: none; flex-wrap: wrap; }
+    .stock-qty-btn {
+      cursor: pointer;
+      border-bottom: 1px dashed rgba(246, 239, 228, 0.35);
+      padding-bottom: 1px;
+    }
+    .stock-subpanel {
+      display: none;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      padding: 8px 10px 10px 10px;
+      margin-bottom: 8px;
+      background: rgba(246, 239, 228, 0.06);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 12px;
+    }
+    .stock-subpanel.open { display: flex; }
+    .stock-subpanel input[type="number"] {
+      width: 90px;
+      padding: 5px 8px;
+    }
     .toast {
       position: fixed;
       bottom: 14px;
@@ -163,14 +214,30 @@
     <div class="card">
       <div class="row">
         <input type="text" id="newStockName" placeholder="Názov (napr. Ryža)" style="flex:2;min-width:140px" />
-        <input type="number" id="newStockQty" placeholder="Množstvo" style="width:95px" />
+        <input type="number" id="newStockQty" placeholder="Množstvo" min="0" step="1" style="width:95px" />
         <select id="newStockUnit">
           <option value="g">g</option>
           <option value="ml">ml</option>
           <option value="ks">ks</option>
         </select>
-        <input type="number" id="newStockLow" placeholder="Limit" style="width:85px" />
+        <input type="number" id="newStockLow" placeholder="Limit (0=nie)" min="0" step="1" style="width:100px" />
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap;">
+          <input type="checkbox" id="newStockFrozen" /> 🧊 Zamrazené
+        </label>
         <button class="primary" onclick="addStockItem()">+ Uložiť</button>
+      </div>
+      <div class="pantry-toolbar">
+        <div style="display:flex;gap:6px;flex:1;min-width:180px;">
+          <input type="text" id="pantrySearch" placeholder="🔍 Hľadať v špajzi (napr. muka, cukor, maslo)…" style="flex:1;" oninput="renderPantry()" />
+          <button class="secondary small" title="Vymazať hľadanie" onclick="clearPantrySearch()">✕</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <button class="pantry-chip active" data-filter="all" onclick="setPantryFilter('all', this)">Všetko</button>
+          <button class="pantry-chip" data-filter="expiring" onclick="setPantryFilter('expiring', this)">⏳ Exspiruje</button>
+          <button class="pantry-chip" data-filter="low" onclick="setPantryFilter('low', this)">🔴 Nízky stav</button>
+          <button class="pantry-chip" data-filter="frozen" onclick="setPantryFilter('frozen', this)">🧊 Zamrazené</button>
+        </div>
+        <span id="pantryCount" class="muted"></span>
       </div>
       <div id="pantryContainer" class="muted">Načítavam špajzu…</div>
     </div>
@@ -313,11 +380,38 @@
       showToast(`✅ Prepočítaných ${res.total_recipes} receptov!`);
     }
 
+    let cachedInventory = null;
+    let pantryFilter = "all";
+
+    function normSearch(s) {
+      return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    }
+
+    function setPantryFilter(filter, btn) {
+      pantryFilter = filter;
+      document.querySelectorAll(".pantry-chip").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      renderPantry();
+    }
+
+    function clearPantrySearch() {
+      const inp = document.getElementById("pantrySearch");
+      if (inp) { inp.value = ""; inp.focus(); }
+      renderPantry();
+    }
+
     async function loadPantry() {
-      const inv = await api("/api/inventory");
+      cachedInventory = await api("/api/inventory");
+      renderPantry();
+    }
+
+    function renderPantry() {
+      const inv = cachedInventory || { pantry_stock: {} };
       const el = document.getElementById("pantryContainer");
+      const countEl = document.getElementById("pantryCount");
+      const q = normSearch(document.getElementById("pantrySearch")?.value || "");
       const todayMs = new Date(new Date().toISOString().slice(0, 10)).getTime();
-      const withDays = Object.entries(inv.pantry_stock || {}).map(([key, item]) => {
+      const allEntries = Object.entries(inv.pantry_stock || {}).map(([key, item]) => {
         let daysLeft = 9999;
         if (item.expires_at && item.quantity > 0 && !item.frozen) {
           daysLeft = Math.round((new Date(item.expires_at).getTime() - todayMs) / 86400000);
@@ -325,14 +419,30 @@
         return [key, item, daysLeft];
       });
       // Najprv čoskoro exspirujúce (<= 3 dni), potom podľa abecedy
-      withDays.sort((a, b) => {
+      allEntries.sort((a, b) => {
         const aUrg = a[2] <= 3 ? a[2] : 9999;
         const bUrg = b[2] <= 3 ? b[2] : 9999;
         if (aUrg !== bUrg) return aUrg - bUrg;
         return a[1].name.localeCompare(b[1].name);
       });
-      if (!withDays.length) {
+      const withDays = allEntries.filter(([key, item, daysLeft]) => {
+        if (q && !normSearch(item.name).includes(q) && !normSearch(key).includes(q)) return false;
+        if (pantryFilter === "expiring") return item.expires_at && !item.frozen && item.quantity > 0 && daysLeft <= 3;
+        if (pantryFilter === "low") return item.low_threshold > 0 && item.quantity <= item.low_threshold;
+        if (pantryFilter === "frozen") return Boolean(item.frozen) && item.quantity > 0;
+        return true;
+      });
+      if (countEl) {
+        countEl.textContent = allEntries.length
+          ? `${withDays.length} z ${allEntries.length}`
+          : "";
+      }
+      if (!allEntries.length) {
         el.textContent = "Špajza je zatiaľ prázdna.";
+        return;
+      }
+      if (!withDays.length) {
+        el.innerHTML = `<div class="muted" style="padding:12px 0;">Žiadna položka nezodpovedá filtru / hľadaniu.</div>`;
         return;
       }
       el.innerHTML = withDays.map(([key, item, daysLeft]) => {
@@ -353,33 +463,98 @@
             expBadge = ` <span class="muted">(do ${skDate})</span>`;
           }
         }
-        const freezeBtn = (item.expires_at && !item.frozen && item.quantity > 0)
-          ? `<button class="secondary small" onclick="freezeStock('${key}', '${item.name.replace(/'/g, "\\'")}')">🧊</button>`
+        const safeName = item.name.replace(/'/g, "\\'");
+        const safeKey = key.replace(/'/g, "\\'");
+        const domId = key.replace(/[^a-z0-9_-]/gi, "_");
+        const freezeBtn = (!item.frozen && item.quantity > 0)
+          ? `<button class="secondary small" title="Zamraziť celé alebo časť" onclick="toggleStockPanel('freeze-${domId}', 'edit-${domId}', 'freeze-qty-${domId}')">🧊</button>`
           : "";
         return `
-          <div class="stock-row">
-            <div>
-              <div><b>${item.name}</b> <span class="${isLow ? 'low' : 'ok'}">${item.quantity} ${item.unit}</span>${expBadge}</div>
-              <div class="muted">${item.low_threshold > 0 ? 'limit ' + item.low_threshold + ' ' + item.unit : 'čerstvá zásoba'}${daily}</div>
+          <div class="stock-item">
+            <div class="stock-row">
+              <div>
+                <div>
+                  <b>${item.name}</b>
+                  <span class="${isLow ? 'low' : 'ok'} stock-qty-btn" title="Klikni pre zadanie presného množstva" onclick="toggleStockPanel('edit-${domId}', 'freeze-${domId}', 'edit-qty-${domId}')">${item.quantity} ${item.unit}</span>${expBadge}
+                </div>
+                <div class="muted">${item.low_threshold > 0 ? 'limit ' + item.low_threshold + ' ' + item.unit : 'čerstvá zásoba'}${daily}</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${freezeBtn}
+                <button class="secondary small" title="Zadať presné množstvo" onclick="toggleStockPanel('edit-${domId}', 'freeze-${domId}', 'edit-qty-${domId}')">✏️</button>
+                <button class="secondary small" title="Zjedené / minuté" onclick="consumeStock('${safeKey}', '${safeName}')">✅</button>
+                <button class="secondary small" onclick="adjustStock('${safeName}', ${Math.max(0, item.quantity - step)}, '${item.unit}')">−${step}</button>
+                <button class="secondary small" onclick="adjustStock('${safeName}', ${item.quantity + step}, '${item.unit}')">+${step}</button>
+              </div>
             </div>
-            <div style="display:flex;gap:6px;">
-              ${freezeBtn}
-              <button class="secondary small" title="Zjedené / minuté" onclick="consumeStock('${key}', '${item.name.replace(/'/g, "\\'")}')">✅</button>
-              <button class="secondary small" onclick="adjustStock('${item.name.replace(/'/g, "\\'")}', ${Math.max(0, item.quantity - step)}, '${item.unit}')">−${step}</button>
-              <button class="secondary small" onclick="adjustStock('${item.name.replace(/'/g, "\\'")}', ${item.quantity + step}, '${item.unit}')">+${step}</button>
+            <div id="edit-${domId}" class="stock-subpanel">
+              <span>Presný stav:</span>
+              <input type="number" id="edit-qty-${domId}" min="0" step="1" value="${item.quantity}"
+                onkeydown="if(event.key==='Enter') saveExactStock('${safeName}', 'edit-qty-${domId}', '${item.unit}'); if(event.key==='Escape') closeStockPanel('edit-${domId}');" />
+              <span>${item.unit}</span>
+              <button class="primary small" onclick="saveExactStock('${safeName}', 'edit-qty-${domId}', '${item.unit}')">💾 Uložiť</button>
+              <button class="secondary small" onclick="closeStockPanel('edit-${domId}')">Zrušiť</button>
+            </div>
+            <div id="freeze-${domId}" class="stock-subpanel">
+              <span>Koľko zamraziť:</span>
+              <input type="number" id="freeze-qty-${domId}" min="1" max="${item.quantity}" step="1" value="${item.quantity}"
+                onkeydown="if(event.key==='Escape') closeStockPanel('freeze-${domId}');" />
+              <span>${item.unit}</span>
+              <button class="primary small" title="Pôvodná položka sa prepíše na toto množstvo ako zamrazená (zvyšok si použil na recept)" onclick="freezeStock('${safeKey}', '${safeName}', 'freeze-qty-${domId}', true, '${item.unit}')">🧊 Ostalo zamrazené (zvyšok minutý)</button>
+              <button class="secondary small" title="Zvyšok ostane čerstvý, toto množstvo sa oddelí ako mrazené" onclick="freezeStock('${safeKey}', '${safeName}', 'freeze-qty-${domId}', false, '${item.unit}')">📦 Rozdeliť do mrazničky</button>
+              <button class="secondary small" onclick="closeStockPanel('freeze-${domId}')">Zrušiť</button>
             </div>
           </div>`;
       }).join("");
     }
 
-    async function freezeStock(key, name) {
-      if (!confirm(`Označiť „${name}“ ako zamrazené? (Predĺži trvanlivosť o 60 dní)`)) return;
-      await api("/api/inventory/freeze", {
+    function toggleStockPanel(openId, closeId, focusId) {
+      const other = document.getElementById(closeId);
+      if (other) other.classList.remove("open");
+      const panel = document.getElementById(openId);
+      if (!panel) return;
+      const willOpen = !panel.classList.contains("open");
+      document.querySelectorAll(".stock-subpanel.open").forEach(p => p.classList.remove("open"));
+      if (willOpen) {
+        panel.classList.add("open");
+        const inp = document.getElementById(focusId);
+        if (inp) { inp.focus(); inp.select(); }
+      }
+    }
+
+    function closeStockPanel(id) {
+      const panel = document.getElementById(id);
+      if (panel) panel.classList.remove("open");
+    }
+
+    async function saveExactStock(name, inputId, unit) {
+      const raw = document.getElementById(inputId).value;
+      const qty = Number(raw);
+      if (raw === "" || Number.isNaN(qty) || qty < 0) {
+        return showToast("Zadaj platné číslo (0 alebo viac).");
+      }
+      await api("/api/inventory/update", {
         method: "POST",
-        body: JSON.stringify({ key })
+        body: JSON.stringify({ name, quantity: qty, unit })
       });
       loadPantry();
-      showToast(`🧊 ${name} označené ako zamrazené!`);
+      showToast(`💾 ${name} = ${Math.round(qty)} ${unit}`);
+    }
+
+    async function freezeStock(key, name, inputId, consumeRest, unit) {
+      const raw = document.getElementById(inputId).value;
+      const amount = Number(raw);
+      if (raw === "" || Number.isNaN(amount) || amount <= 0) {
+        return showToast("Zadaj množstvo väčšie než 0.");
+      }
+      await api("/api/inventory/freeze", {
+        method: "POST",
+        body: JSON.stringify({ key, amount, consume_rest: consumeRest })
+      });
+      loadPantry();
+      showToast(consumeRest
+        ? `🧊 ${name}: ostalo ${Math.round(amount)} ${unit} zamrazených!`
+        : `📦 ${Math.round(amount)} ${unit} z „${name}“ presunuté do mrazničky!`);
     }
 
     async function consumeStock(key, name) {
@@ -403,16 +578,21 @@
 
     async function addStockItem() {
       const name = document.getElementById("newStockName").value.trim();
-      const qty = Number(document.getElementById("newStockQty").value);
+      const rawQty = document.getElementById("newStockQty").value;
+      const qty = Number(rawQty);
       const unit = document.getElementById("newStockUnit").value;
       const low = document.getElementById("newStockLow").value;
+      const frozen = document.getElementById("newStockFrozen").checked;
       if (!name) return showToast("Zadaj názov položky.");
+      if (rawQty === "" || Number.isNaN(qty) || qty < 0) return showToast("Zadaj platné množstvo.");
       await api("/api/inventory/update", {
         method: "POST",
-        body: JSON.stringify({ name, quantity: qty, unit, low_threshold: low || null })
+        body: JSON.stringify({ name, quantity: qty, unit, low_threshold: low === "" ? null : Number(low), frozen })
       });
       document.getElementById("newStockName").value = "";
       document.getElementById("newStockQty").value = "";
+      document.getElementById("newStockLow").value = "";
+      document.getElementById("newStockFrozen").checked = false;
       loadPantry();
       showToast("Uložené do špajze!");
     }

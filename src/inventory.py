@@ -183,16 +183,62 @@ def set_pantry_stock(
     return entry
 
 
-def freeze_pantry_item(inv: dict[str, Any], name_or_key: str) -> dict[str, Any] | None:
-    """Označí položku v špajzi ako zamrazenú (predĺži trvanlivosť o 60 dní)."""
+def freeze_pantry_item(
+    inv: dict[str, Any],
+    name_or_key: str,
+    amount: float | None = None,
+    consume_rest: bool = True,
+) -> dict[str, Any] | None:
+    """
+    Označí položku (alebo jej časť) v špajzi ako zamrazenú a predĺži trvanlivosť o 60 dní.
+    - Ak amount nie je zadané alebo pokrýva celé množstvo: zamrazí celú položku.
+    - Ak je amount < current_qty a consume_rest=True: pôvodnú položku upraví na `amount` a zamrazí (zvyšok je použitý/minutý).
+    - Ak je amount < current_qty a consume_rest=False: odčíta `amount` z pôvodnej (ostane čerstvá) a vytvorí/pripočíta `<názov> (mrazené)`.
+    """
+    stock = inv.setdefault("pantry_stock", {})
     key = normalize_key(name_or_key)
-    item = inv.get("pantry_stock", {}).get(key)
+    item = stock.get(key)
     if not item:
         return None
-    item["frozen"] = True
-    item["expires_at"] = (date.today() + timedelta(days=60)).isoformat()
-    item["last_updated"] = date.today().isoformat()
-    return item
+
+    current_qty = int(round(float(item.get("quantity", 0))))
+    freeze_qty = current_qty if amount is None else int(round(max(0.0, float(amount))))
+    if freeze_qty <= 0:
+        return None
+
+    exp_60 = (date.today() + timedelta(days=60)).isoformat()
+    today_iso = date.today().isoformat()
+
+    if freeze_qty >= current_qty or consume_rest:
+        item["quantity"] = min(freeze_qty, current_qty) if amount is not None else current_qty
+        item["frozen"] = True
+        item["expires_at"] = exp_60
+        item["last_updated"] = today_iso
+        return item
+
+    # Rozdelenie položky: časť ostane čerstvá, časť ide ako "<Názov> (mrazené)"
+    item["quantity"] = max(0, current_qty - freeze_qty)
+    item["last_updated"] = today_iso
+
+    base_name = item["name"].replace(" (mrazené)", "").strip()
+    frozen_name = f"{base_name} (mrazené)"
+    frozen_key = normalize_key(frozen_name)
+    existing_frozen = stock.get(frozen_key)
+    new_frozen_qty = freeze_qty + (
+        int(round(float(existing_frozen.get("quantity", 0))))
+        if existing_frozen and existing_frozen.get("unit") == item.get("unit")
+        else 0
+    )
+    frozen_entry = set_pantry_stock(
+        inv,
+        frozen_name,
+        new_frozen_qty,
+        item["unit"],
+        low_threshold=0,
+        expires_at=exp_60,
+        frozen=True,
+    )
+    return frozen_entry
 
 
 def apply_daily_consumption(inv: dict[str, Any]) -> bool:

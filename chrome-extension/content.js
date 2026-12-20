@@ -80,16 +80,68 @@ function extractProductInfo(root, isSearch) {
 
 function parseLowestUnitPrice(card) {
   const txt = (card.innerText || "").replace(/\s+/g, " ");
-  // Hľadaj jednotkové ceny typu "0,26 €/ks", "3,99 €/kg", "1,19 €/l" (vrátane Clubcard)
+  // Hľadaj jednotkové ceny typu "0,26 €/ks", "3,99 €/kg", "1,19 €/l", "0,99 €/100 g" (vrátane Clubcard)
   const matches = Array.from(txt.matchAll(/(\d+[,.]\d+)\s*€\s*\/\s*(ks|kg|l|100\s*g|100\s*ml)/gi));
   if (matches.length > 0) {
-    const nums = matches.map((m) => parseFloat(m[1].replace(",", "."))).filter((n) => !Number.isNaN(n) && n > 0);
+    const nums = matches
+      .map((m) => {
+        const val = parseFloat(m[1].replace(",", "."));
+        const unit = m[2].replace(/\s+/g, "").toLowerCase();
+        if (Number.isNaN(val) || val <= 0) return null;
+        return unit.startsWith("100") ? val * 10 : val;
+      })
+      .filter((n) => n !== null);
     if (nums.length > 0) return Math.min(...nums);
   }
   // Fallback: najnižšia bežná cena v €
   const priceMatches = Array.from(txt.matchAll(/(\d+[,.]\d+)\s*€/g));
   const prices = priceMatches.map((m) => parseFloat(m[1].replace(",", "."))).filter((n) => !Number.isNaN(n) && n > 0);
   return prices.length > 0 ? Math.min(...prices) : 999999;
+}
+
+function parsePackSizeInBaseUnit(name, targetUnit) {
+  const txt = (name || "").replace(/\s+/g, " ").toLowerCase();
+  const u = (targetUnit || "").toLowerCase();
+  if (!u || u === "ks") return null;
+  const m = txt.match(/(\d+(?:[,.]\d+)?)\s*(kg|g|l|ml)\b/i);
+  if (!m) return null;
+  let val = parseFloat(m[1].replace(",", "."));
+  const unit = m[2].toLowerCase();
+  if (Number.isNaN(val) || val <= 0) return null;
+  if (unit === "kg" || unit === "l") val *= 1000;
+  return val;
+}
+
+async function trySelectWeightMode(root, targetKg) {
+  // Ak má produkt prepínač "Množstvo" / "Hmotnosť", prepni na "Hmotnosť"
+  const labels = Array.from(root.querySelectorAll("label, button, span"));
+  const weightEl = labels.find((el) => {
+    const t = (el.innerText || "").trim().toLowerCase();
+    return t === "hmotnosť" || t === "hmotnost" || t === "weight";
+  });
+  if (weightEl) {
+    weightEl.click();
+    await sleep(450);
+  }
+  // Ak existuje <select> s váhami (napr. 0.5kg, 1kg, ..., 4.8kg, 5kg), vyber najbližšiu >= targetKg
+  const sel = root.querySelector("select");
+  if (sel && sel.options?.length) {
+    const opts = Array.from(sel.options)
+      .map((o) => {
+        const m = (o.text || o.value || "").match(/(\d+(?:[,.]\d+)?)\s*kg/i);
+        return m ? { opt: o, kg: parseFloat(m[1].replace(",", ".")) } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.kg - b.kg);
+    if (opts.length) {
+      const picked = opts.find((o) => o.kg >= targetKg) || opts[opts.length - 1];
+      sel.value = picked.opt.value;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      await sleep(500);
+      return true;
+    }
+  }
+  return false;
 }
 
 function pickBestSearchCard(cards, item) {
@@ -108,9 +160,8 @@ function pickBestSearchCard(cards, item) {
 
   if (filtered.length === 0) filtered = available;
 
-  if (item.mode === "best_value_search" || item.sort_by_unit_price) {
-    filtered.sort((a, b) => parseLowestUnitPrice(a) - parseLowestUnitPrice(b));
-  }
+  // VŽDY pri vyhľadávaní zoraď podľa najnižšej jednotkovej ceny (€/kg, €/l, €/ks)
+  filtered.sort((a, b) => parseLowestUnitPrice(a) - parseLowestUnitPrice(b));
   return filtered[0];
 }
 
@@ -165,7 +216,29 @@ async function handleAddItem(item) {
   }
 
   const info = extractProductInfo(container, isSearch);
-  const targetQty = Math.max(1, Number(item.qty) || 1);
+  let targetQty = Math.max(1, Number(item.qty) || 1);
+
+  // Pre vážené položky (zemiaky, paradajky a čokoľvek iné v g, čo má prepínač "Hmotnosť")
+  if (item.needed_qty && item.unit === "g") {
+    const targetKg = Number(item.needed_qty) / 1000;
+    const setWeight = await trySelectWeightMode(container, targetKg);
+    if (setWeight) {
+      const addW = findAddButton(container);
+      if (addW) {
+        addW.click();
+        await sleep(900);
+        return { status: "added", addedQty: targetKg, ...info };
+      }
+    }
+  }
+
+  // Ak máme needed_qty + unit (g/ml), prepočítaj počet balení z názvu produktu (radšej viac ako menej!)
+  if (item.needed_qty && (item.unit === "g" || item.unit === "ml")) {
+    const packSize = parsePackSizeInBaseUnit(info.productName, item.unit);
+    if (packSize && packSize > 0) {
+      targetQty = Math.max(targetQty, Math.ceil(Number(item.needed_qty) / packSize));
+    }
+  }
 
   let addBtn = findAddButton(container);
   let clicked = 0;
