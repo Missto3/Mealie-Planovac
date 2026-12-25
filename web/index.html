@@ -3,274 +3,695 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TyJedz · Plánovač & Špajza</title>
+  <title>TyJedz · Plánovač &amp; Špajza</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #120e15;
-      --surface: rgba(246, 239, 228, 0.06);
-      --border: rgba(246, 239, 228, 0.14);
+      color-scheme: dark;
+      /* TyVymysli_theme v2 (Editorial Nocturnal Plum × TyČítaj) */
+      --bg-deep: #120e15;
+      --bg-surface: #1b1423;
+      --bg-surface-2: #221a2a;
+      --glass: rgba(246, 239, 228, 0.055);
+      --glass-hover: rgba(246, 239, 228, 0.095);
+      --chip-bg: rgba(22, 16, 28, 0.74);
+      --border: rgba(246, 239, 228, 0.12);
+      --border-strong: rgba(246, 239, 228, 0.18);
+      --divider: rgba(246, 239, 228, 0.08);
       --text: #f6efe4;
       --muted: #c9bcc4;
+      --dim: #8f8090;
       --amber: #ffc94d;
+      --amber-warm: #e8be66;
+      --amber-soft: rgba(255, 201, 77, 0.15);
+      --amber-border: rgba(255, 201, 77, 0.34);
       --cream: #f4edd9;
-      --green: #34d399;
-      --red: #f87171;
+      --on-cream: #1b1423;
+      --sage: #7eb88c;
+      --sage-soft: rgba(126, 184, 140, 0.15);
+      --sage-border: rgba(126, 184, 140, 0.32);
+      --terracotta: #e07a68;
+      --terracotta-soft: rgba(224, 122, 104, 0.16);
+      --terracotta-border: rgba(224, 122, 104, 0.36);
+      --ice: #82b4cf;
+      --ice-soft: rgba(130, 180, 207, 0.15);
+      --ice-border: rgba(130, 180, 207, 0.32);
+      --radius-card: 22px;
+      --radius-inner: 16px;
+      --radius-btn: 13px;
+      --shadow-card: 0 12px 30px rgba(8, 5, 12, 0.30), inset 0 1px 0 rgba(255, 248, 236, 0.07);
+      --shadow-cream: 0 8px 22px rgba(244, 237, 217, 0.18);
+      --font-body: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-serif: "Playfair Display", Georgia, serif;
     }
+
     * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+
     body {
       margin: 0;
-      padding: 14px;
-      background: var(--bg);
+      padding: 16px 16px 36px 16px;
+      background-color: var(--bg-deep);
+      background-image:
+        linear-gradient(180deg, #120e15 0%, rgba(18, 14, 21, 0) 16%),
+        radial-gradient(circle at 14% 20%, rgba(217, 180, 106, 0.14) 0%, transparent 44%),
+        radial-gradient(circle at 86% 86%, rgba(118, 68, 134, 0.26) 0%, transparent 48%),
+        linear-gradient(155deg, #120e15 0%, #19131f 45%, #231a2b 78%, #36253c 100%);
+      background-attachment: fixed;
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: var(--font-body);
       font-size: 14px;
+      line-height: 1.48;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
     }
+
+    .app-shell {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    /* Editorial Hero hlavička (inšpirovaná .stats-welcome v TyČítaj) */
+    .hero-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+      border: 1px solid rgba(246, 239, 228, 0.14);
+      border-radius: var(--radius-card);
+      background:
+        radial-gradient(ellipse at 0% 100%, rgba(217, 180, 106, 0.14) 0%, transparent 45%),
+        radial-gradient(ellipse at 100% 0%, rgba(126, 184, 140, 0.10) 0%, transparent 42%),
+        linear-gradient(125deg, rgba(246, 239, 228, 0.075), rgba(27, 20, 35, 0.56));
+      backdrop-filter: blur(18px) saturate(135%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      box-shadow: var(--shadow-card);
+    }
+    .hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+    .brand-icon {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      font-size: 21px;
+      box-shadow: 0 6px 16px rgba(255, 201, 77, 0.14);
+      flex-shrink: 0;
+    }
+    .eyebrow {
+      margin: 0 0 3px 0;
+      color: var(--amber-warm);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.15px;
+      text-transform: uppercase;
+    }
+    .brand h1 {
+      margin: 0;
+      font: 600 22px/1.15 var(--font-serif);
+      letter-spacing: -0.015em;
+      color: var(--text);
+    }
+
+    /* 4 kompaktné prehľadové dlaždice (inšpirované .library-overview v TyČítaj) */
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .stat-tile {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+      padding: 10px 13px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: rgba(18, 14, 21, 0.44);
+      color: var(--text);
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+    }
+    .stat-tile:hover {
+      border-color: var(--amber-border);
+      background: rgba(246, 239, 228, 0.08);
+      transform: translateY(-1px);
+    }
+    .stat-tile.warn {
+      border-color: var(--amber-border);
+      background: rgba(255, 201, 77, 0.09);
+    }
+    .stat-tile.danger {
+      border-color: var(--terracotta-border);
+      background: rgba(224, 122, 104, 0.10);
+    }
+    .stat-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+    .stat-value {
+      flex: 0 0 auto;
+      font: 600 18px/1 var(--font-serif);
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .stat-tile.warn .stat-value { color: var(--amber); }
+    .stat-tile.danger .stat-value { color: var(--terracotta); }
+
+    /* Záložky (čistý TyČítaj + TyVymysli pill bar) */
     .tabs {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       margin-bottom: 14px;
+      padding: 5px;
+      background: rgba(18, 14, 21, 0.56);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      backdrop-filter: blur(18px) saturate(135%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      box-shadow: 0 8px 22px rgba(8, 5, 12, 0.24);
       flex-wrap: wrap;
     }
     .tab-btn {
       flex: 1;
-      min-width: 110px;
-      padding: 10px 12px;
-      border-radius: 16px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
+      min-width: 118px;
+      padding: 9px 13px;
+      border-radius: 13px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+    }
+    .tab-btn:hover {
+      background: rgba(246, 239, 228, 0.08);
+      color: var(--text);
     }
     .tab-btn.active {
       background: var(--cream);
-      color: #120e15;
+      color: var(--on-cream);
       border-color: var(--cream);
+      font-weight: 700;
+      box-shadow: var(--shadow-cream);
     }
-    .panel { display: none; }
+
+    .panel { display: none; animation: fadeIn 0.18s ease; }
     .panel.active { display: block; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 14px;
-      margin-bottom: 12px;
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
     }
+
+    /* Glassmorphism karta (1:1 s TyVymysli_theme v2) */
+    .card {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 18px 20px;
+      margin-bottom: 14px;
+      backdrop-filter: blur(18px) saturate(135%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      box-shadow: var(--shadow-card);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--divider);
+    }
+
     .row {
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
       align-items: center;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
+    }
+
+    /* Tlačidlá */
+    button {
+      font-family: inherit;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+    }
+    button:active { transform: scale(0.98); }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid rgba(255, 201, 77, 0.45);
+      outline-offset: 2px;
     }
     button.primary {
       background: var(--cream);
-      color: #120e15;
-      border: none;
-      border-radius: 14px;
-      padding: 10px 14px;
+      color: var(--on-cream);
+      border: 1px solid var(--cream);
+      border-radius: var(--radius-btn);
+      padding: 9px 15px;
+      font-size: 13px;
       font-weight: 700;
       cursor: pointer;
+      box-shadow: var(--shadow-cream);
+    }
+    button.primary:hover {
+      background: #faf5e7;
+      box-shadow: 0 10px 24px rgba(244, 237, 217, 0.26);
     }
     button.secondary {
-      background: rgba(246, 239, 228, 0.12);
+      background: rgba(246, 239, 228, 0.075);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 8px 12px;
+      padding: 8px 13px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
     }
+    button.secondary:hover {
+      background: rgba(246, 239, 228, 0.13);
+      border-color: var(--amber-border);
+    }
     button.small {
-      padding: 5px 9px;
+      padding: 6px 10px;
       font-size: 12px;
       border-radius: 10px;
     }
-    input, select {
-      background: rgba(246, 239, 228, 0.08);
+
+    /* Vstupné polia & selecty */
+    input, select, textarea {
+      background: rgba(246, 239, 228, 0.075);
       color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 13px;
+      padding: 8px 12px;
+      font-family: inherit;
       font-size: 13px;
+      outline: none;
+      transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
     }
+    input::placeholder, textarea::placeholder { color: var(--dim); }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--amber);
+      background: rgba(246, 239, 228, 0.11);
+      box-shadow: 0 0 0 3px rgba(255, 201, 77, 0.15);
+    }
+    select option {
+      background-color: var(--bg-surface);
+      color: var(--text);
+    }
+    input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--amber);
+      cursor: pointer;
+      padding: 0;
+    }
+
+    /* Editorial sekčné nadpisy (Playfair Display ako v TyČítaj) */
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--amber-warm);
+      font: 600 17px/1.25 var(--font-serif);
+      letter-spacing: -0.01em;
+      margin: 18px 0 8px 0;
+      padding-left: 2px;
+    }
+    .section-title:first-child { margin-top: 2px; }
+    .section-title.danger { color: var(--terracotta); }
+
+    /* Zoznamové riadky */
     .block-row, .stock-row, .map-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      padding: 10px 0;
-      border-bottom: 1px solid rgba(246, 239, 228, 0.08);
+      gap: 12px;
+      padding: 11px 12px;
+      margin: 0 -6px;
+      border-radius: 14px;
+      border-bottom: 1px solid var(--divider);
+      transition: background 0.16s ease;
     }
-    .block-row:last-child, .stock-row:last-child, .map-row:last-child { border-bottom: none; }
-    .muted { color: var(--muted); font-size: 12px; }
-    .low { color: var(--red); font-weight: 700; }
-    .ok { color: var(--green); font-weight: 700; }
+    .block-row:hover, .stock-row:hover, .map-row:hover {
+      background: rgba(246, 239, 228, 0.045);
+    }
+    .block-row:last-child, .stock-row:last-child, .map-row:last-child {
+      border-bottom: none;
+    }
+
+    /* Textové stavy & pilulkové odznaky */
+    .muted { color: var(--muted); font-size: 12.5px; }
+    .low { color: var(--terracotta); font-weight: 700; }
+    .ok { color: var(--sage); font-weight: 700; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      font-weight: 600;
+      vertical-align: middle;
+      line-height: 1.45;
+    }
+    .pill-amber {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border: 1px solid var(--amber-border);
+    }
+    .pill-green {
+      background: var(--sage-soft);
+      color: var(--sage);
+      border: 1px solid var(--sage-border);
+    }
+    .pill-red {
+      background: var(--terracotta-soft);
+      color: var(--terracotta);
+      border: 1px solid var(--terracotta-border);
+    }
+    .pill-ice {
+      background: var(--ice-soft);
+      color: var(--ice);
+      border: 1px solid var(--ice-border);
+    }
+    .pill-muted {
+      background: rgba(246, 239, 228, 0.075);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    /* Špajza toolbar a čipy */
     .pantry-toolbar {
       display: flex;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
       align-items: center;
-      margin: 10px 0 12px 0;
-      padding-top: 10px;
-      border-top: 1px solid rgba(246, 239, 228, 0.1);
+      margin: 12px 0 14px 0;
+      padding-top: 12px;
+      border-top: 1px solid var(--divider);
     }
     .pantry-chip {
-      background: rgba(246, 239, 228, 0.08);
-      color: var(--text);
+      background: var(--chip-bg);
+      color: var(--muted);
       border: 1px solid var(--border);
       border-radius: 999px;
-      padding: 5px 11px;
+      padding: 6px 13px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
+    .pantry-chip:hover {
+      color: var(--text);
+      border-color: var(--amber-border);
+    }
     .pantry-chip.active {
       background: var(--cream);
-      color: #120e15;
+      color: var(--on-cream);
       border-color: var(--cream);
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(244, 237, 217, 0.20);
     }
-    .stock-item {
-      border-bottom: 1px solid rgba(246, 239, 228, 0.08);
-    }
+
+    .stock-item { border-bottom: 1px solid var(--divider); }
     .stock-item:last-child { border-bottom: none; }
     .stock-item .stock-row { border-bottom: none; flex-wrap: wrap; }
+
     .stock-qty-btn {
       cursor: pointer;
-      border-bottom: 1px dashed rgba(246, 239, 228, 0.35);
-      padding-bottom: 1px;
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      margin-left: 6px;
+      border-radius: 999px;
+      background: rgba(246, 239, 228, 0.07);
+      border: 1px dashed rgba(246, 239, 228, 0.26);
+      font-size: 12px;
+      transition: background 0.16s ease, border-color 0.16s ease;
     }
+    .stock-qty-btn:hover {
+      background: var(--amber-soft);
+      border-color: var(--amber);
+    }
+    .stock-qty-btn.low {
+      background: var(--terracotta-soft);
+      border-color: var(--terracotta-border);
+    }
+    .stock-qty-btn.ok {
+      background: var(--sage-soft);
+      border-color: var(--sage-border);
+    }
+
     .stock-subpanel {
       display: none;
       gap: 8px;
       align-items: center;
       flex-wrap: wrap;
-      padding: 8px 10px 10px 10px;
-      margin-bottom: 8px;
-      background: rgba(246, 239, 228, 0.06);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      font-size: 12px;
+      padding: 10px 14px;
+      margin: 2px 0 10px 0;
+      background: rgba(27, 20, 35, 0.88);
+      border: 1px solid var(--amber-border);
+      border-radius: 15px;
+      font-size: 12.5px;
+      box-shadow: 0 8px 20px rgba(8, 5, 12, 0.28);
     }
     .stock-subpanel.open { display: flex; }
-    .stock-subpanel input[type="number"] {
-      width: 90px;
-      padding: 5px 8px;
+    .stock-subpanel input[type="number"] { width: 92px; padding: 6px 10px; }
+
+    /* Náhľad posunu / optimalizácie */
+    .preview-box {
+      display: none;
+      background: rgba(27, 20, 35, 0.90);
+      border: 1px solid var(--amber-border);
+      border-radius: 18px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 14px 36px rgba(8, 5, 12, 0.36);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
     }
+
+    /* Súhrnný box objednávky v Doručení */
+    .order-hero {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 15px 17px;
+      background:
+        radial-gradient(ellipse at 100% 0%, rgba(255, 201, 77, 0.12) 0%, transparent 45%),
+        rgba(27, 20, 35, 0.78);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      margin-bottom: 14px;
+    }
+    .order-price {
+      font: 600 22px/1.1 var(--font-serif);
+      color: var(--cream);
+    }
+
+    /* Toast notifikácia */
     .toast {
       position: fixed;
-      bottom: 14px;
-      right: 14px;
-      background: #23192d;
-      border: 1px solid var(--amber);
+      bottom: 18px;
+      right: 18px;
+      background: rgba(27, 20, 35, 0.95);
+      border: 1px solid var(--amber-border);
       color: var(--text);
-      padding: 10px 14px;
-      border-radius: 14px;
+      padding: 12px 18px;
+      border-radius: 16px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      font-weight: 600;
       display: none;
       z-index: 99;
+      max-width: min(420px, calc(100vw - 36px));
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: rgba(18, 14, 21, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(246, 239, 228, 0.18); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 201, 77, 0.42); }
+
+    @media (max-width: 720px) {
+      .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      body { padding: 10px 10px 28px 10px; }
+      .hero-card { padding: 14px 15px; border-radius: 20px; }
+      .card { padding: 14px 15px; border-radius: 20px; }
+      .tabs { padding: 5px; gap: 5px; border-radius: 16px; }
+      .tab-btn { min-width: calc(50% - 5px); padding: 8px 10px; font-size: 12.5px; }
+      .block-row, .stock-row, .map-row { padding: 10px 6px; margin: 0; }
+      .brand h1 { font-size: 19px; }
     }
   </style>
 </head>
 <body>
-  <div class="tabs">
-    <button class="tab-btn active" onclick="switchTab('live', this)">🍽️ Aktuálny plán</button>
-    <button class="tab-btn" onclick="switchTab('planner', this)">📅 Nový plán (8 dní)</button>
-    <button class="tab-btn" onclick="switchTab('pantry', this)">📦 Špajza & Zásoby</button>
-    <button class="tab-btn" onclick="switchTab('delivery', this)">📬 Doručenie</button>
-    <button class="tab-btn" onclick="switchTab('tesco', this)">🛒 Tesco produkty</button>
-  </div>
-
-  <!-- TAB 0: AKTUÁLNY PLÁN Z MEALIE -->
-  <div id="tab-live" class="panel active">
-    <div class="card">
-      <div class="row" style="justify-content:space-between;">
-        <div class="muted">Živý jedálniček z Mealie (včera až +10 dní) s kontrolou čerstvosti surovín</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="primary small" onclick="previewSmartOptimize()">🧠 Usporiadať podľa čerstvosti</button>
-          <button class="secondary small" onclick="loadLivePlan()">🔄 Obnoviť</button>
+  <div class="app-shell">
+    <section class="hero-card">
+      <div class="hero-top">
+        <div class="brand">
+          <div class="brand-icon">🍽️</div>
+          <div>
+            <p class="eyebrow">Domáca kuchyňa · TyJedz</p>
+            <h1>Plánovač &amp; Špajza</h1>
+          </div>
         </div>
       </div>
-      <div id="shiftPreviewBox" style="display:none;background:rgba(255,201,77,0.08);border:1px solid var(--amber);border-radius:16px;padding:12px;margin-bottom:12px;"></div>
-      <div id="livePlanContainer" class="muted">Načítavam aktuálny jedálniček z Mealie…</div>
-    </div>
-  </div>
-
-  <!-- TAB 1: PLÁNOVAČ -->
-  <div id="tab-planner" class="panel">
-    <div class="card">
-      <div class="row">
-        <label class="muted">Začiatok:</label>
-        <input type="date" id="startDate" />
-        <button class="primary" onclick="proposePlan()">🎲 Navrhnúť 8 dní</button>
-        <button class="secondary" onclick="applyPlan()">✅ Zapísať do Mealie + Nákupu</button>
-        <button class="secondary" onclick="recalcNutrition()">🧮 Prepočítať kalórie</button>
+      <div class="overview-grid">
+        <button class="stat-tile" type="button" onclick="jumpToTab('live')">
+          <span class="stat-label">Jedlá v pláne</span>
+          <span class="stat-value" id="statMeals">—</span>
+        </button>
+        <button class="stat-tile" type="button" onclick="jumpToPantry('all')">
+          <span class="stat-label">Položky v špajzi</span>
+          <span class="stat-value" id="statPantry">—</span>
+        </button>
+        <button class="stat-tile" id="tileExpiring" type="button" onclick="jumpToPantry('expiring')">
+          <span class="stat-label">Exspiruje čoskoro</span>
+          <span class="stat-value" id="statExpiring">—</span>
+        </button>
+        <button class="stat-tile" id="tileLow" type="button" onclick="jumpToPantry('low')">
+          <span class="stat-label">Nízky stav</span>
+          <span class="stat-value" id="statLow">—</span>
+        </button>
       </div>
-      <div id="planContainer" class="muted">Načítavam aktuálny návrh…</div>
-    </div>
-  </div>
+    </section>
 
-  <!-- TAB 2: ŠPAJZA -->
-  <div id="tab-pantry" class="panel">
-    <div class="card">
-      <div class="row">
-        <input type="text" id="newStockName" placeholder="Názov (napr. Ryža)" style="flex:2;min-width:140px" />
-        <input type="number" id="newStockQty" placeholder="Množstvo" min="0" step="1" style="width:95px" />
-        <select id="newStockUnit">
-          <option value="g">g</option>
-          <option value="ml">ml</option>
-          <option value="ks">ks</option>
-        </select>
-        <input type="number" id="newStockLow" placeholder="Limit (0=nie)" min="0" step="1" style="width:100px" />
-        <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap;">
-          <input type="checkbox" id="newStockFrozen" /> 🧊 Zamrazené
-        </label>
-        <button class="primary" onclick="addStockItem()">+ Uložiť</button>
-      </div>
-      <div class="pantry-toolbar">
-        <div style="display:flex;gap:6px;flex:1;min-width:180px;">
-          <input type="text" id="pantrySearch" placeholder="🔍 Hľadať v špajzi (napr. muka, cukor, maslo)…" style="flex:1;" oninput="renderPantry()" />
-          <button class="secondary small" title="Vymazať hľadanie" onclick="clearPantrySearch()">✕</button>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('live', this)">🍽️ Aktuálny plán</button>
+      <button class="tab-btn" onclick="switchTab('planner', this)">📅 Nový plán (8 dní)</button>
+      <button class="tab-btn" onclick="switchTab('pantry', this)">📦 Špajza &amp; Zásoby</button>
+      <button class="tab-btn" onclick="switchTab('delivery', this)">📬 Doručenie</button>
+      <button class="tab-btn" onclick="switchTab('tesco', this)">🛒 Tesco produkty</button>
+    </div>
+
+    <!-- TAB 0: AKTUÁLNY PLÁN Z MEALIE -->
+    <div id="tab-live" class="panel active">
+      <div class="card">
+        <div class="card-header">
+          <div class="muted">Živý jedálniček z Mealie (včera až +10 dní) s kontrolou čerstvosti surovín</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="primary small" onclick="previewSmartOptimize()">🧠 Usporiadať podľa čerstvosti</button>
+            <button class="secondary small" onclick="loadLivePlan()">🔄 Obnoviť</button>
+          </div>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-          <button class="pantry-chip active" data-filter="all" onclick="setPantryFilter('all', this)">Všetko</button>
-          <button class="pantry-chip" data-filter="expiring" onclick="setPantryFilter('expiring', this)">⏳ Exspiruje</button>
-          <button class="pantry-chip" data-filter="low" onclick="setPantryFilter('low', this)">🔴 Nízky stav</button>
-          <button class="pantry-chip" data-filter="frozen" onclick="setPantryFilter('frozen', this)">🧊 Zamrazené</button>
-        </div>
-        <span id="pantryCount" class="muted"></span>
+        <div id="shiftPreviewBox" class="preview-box"></div>
+        <div id="livePlanContainer" class="muted">Načítavam aktuálny jedálniček z Mealie…</div>
       </div>
-      <div id="pantryContainer" class="muted">Načítavam špajzu…</div>
     </div>
-  </div>
 
-  <!-- TAB 3: DORUČENIE (TESCO E-MAIL) -->
-  <div id="tab-delivery" class="panel">
-    <div class="card">
-      <div class="row">
-        <button class="primary" onclick="fetchDeliveryImap()">📩 Načítať z Gmailu</button>
-        <button class="secondary" onclick="togglePasteHtml()">📋 Vložiť HTML ručne</button>
-        <button class="secondary" onclick="clearMealieChecked()">🧹 Vyčistiť odškrtnuté v Mealie</button>
-      </div>
-      <div id="pasteHtmlBox" style="display:none;margin-bottom:12px;">
-        <textarea id="rawEmailHtml" rows="5" placeholder="Vlož HTML z e-mailu 'Zhrnutie objednávky'..." style="width:100%;background:rgba(246,239,228,0.08);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px;font-size:12px;"></textarea>
-        <div class="row" style="margin-top:8px;">
-          <button class="primary small" onclick="ingestManualHtml()">🔍 Spracovať e-mail</button>
+    <!-- TAB 1: PLÁNOVAČ -->
+    <div id="tab-planner" class="panel">
+      <div class="card">
+        <div class="row">
+          <label class="muted">Začiatok:</label>
+          <input type="date" id="startDate" />
+          <button class="primary" onclick="proposePlan()">🎲 Navrhnúť 8 dní</button>
+          <button class="secondary" onclick="applyPlan()">✅ Zapísať do Mealie + Nákupu</button>
+          <button class="secondary" onclick="recalcNutrition()">🧮 Prepočítať kalórie</button>
         </div>
+        <div id="planContainer" class="muted">Načítavam aktuálny návrh…</div>
       </div>
-      <div id="deliveryContainer" class="muted">Načítavam stav doručenia…</div>
     </div>
-  </div>
 
-  <!-- TAB 4: TESCO MAP -->
-  <div id="tab-tesco" class="panel">
-    <div class="card">
-      <div class="row">
-        <input type="text" id="mapFilter" placeholder="Filtrovať surovinu…" oninput="renderTescoMap()" style="flex:1" />
-        <a href="/api/extension.zip" download style="text-decoration:none;">
-          <button class="primary" type="button">⬇️ Chrome rozšírenie (.zip)</button>
-        </a>
+    <!-- TAB 2: ŠPAJZA -->
+    <div id="tab-pantry" class="panel">
+      <div class="card">
+        <div class="row">
+          <input type="text" id="newStockName" placeholder="Názov (napr. Ryža)" style="flex:2;min-width:140px" />
+          <input type="number" id="newStockQty" placeholder="Množstvo" min="0" step="1" style="width:98px" />
+          <select id="newStockUnit">
+            <option value="g">g</option>
+            <option value="ml">ml</option>
+            <option value="ks">ks</option>
+          </select>
+          <input type="number" id="newStockLow" placeholder="Limit (0=nie)" min="0" step="1" style="width:108px" />
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;white-space:nowrap;color:var(--muted);">
+            <input type="checkbox" id="newStockFrozen" /> 🧊 Zamrazené
+          </label>
+          <button class="primary" onclick="addStockItem()">+ Uložiť</button>
+        </div>
+        <div class="pantry-toolbar">
+          <div style="display:flex;gap:6px;flex:1;min-width:190px;">
+            <input type="text" id="pantrySearch" placeholder="🔍 Hľadať v špajzi (napr. muka, cukor, maslo)…" style="flex:1;" oninput="renderPantry()" />
+            <button class="secondary small" title="Vymazať hľadanie" onclick="clearPantrySearch()">✕</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button class="pantry-chip active" data-filter="all" onclick="setPantryFilter('all', this)">Všetko</button>
+            <button class="pantry-chip" data-filter="expiring" onclick="setPantryFilter('expiring', this)">⏳ Exspiruje</button>
+            <button class="pantry-chip" data-filter="low" onclick="setPantryFilter('low', this)">🔴 Nízky stav</button>
+            <button class="pantry-chip" data-filter="frozen" onclick="setPantryFilter('frozen', this)">🧊 Zamrazené</button>
+          </div>
+          <span id="pantryCount" class="pill pill-muted"></span>
+        </div>
+        <div id="pantryContainer" class="muted">Načítavam špajzu…</div>
       </div>
-      <div id="tescoMapContainer" class="muted">Načítavam Tesco mapovanie…</div>
+    </div>
+
+    <!-- TAB 3: DORUČENIE (TESCO E-MAIL) -->
+    <div id="tab-delivery" class="panel">
+      <div class="card">
+        <div class="row">
+          <button class="primary" onclick="fetchDeliveryImap()">📩 Načítať z Gmailu</button>
+          <button class="secondary" onclick="togglePasteHtml()">📋 Vložiť HTML ručne</button>
+          <button class="secondary" onclick="clearMealieChecked()">🧹 Vyčistiť odškrtnuté v Mealie</button>
+        </div>
+        <div id="pasteHtmlBox" style="display:none;margin-bottom:14px;">
+          <textarea id="rawEmailHtml" rows="5" placeholder="Vlož HTML z e-mailu 'Zhrnutie objednávky'..." style="width:100%;"></textarea>
+          <div class="row" style="margin-top:8px;">
+            <button class="primary small" onclick="ingestManualHtml()">🔍 Spracovať e-mail</button>
+          </div>
+        </div>
+        <div id="deliveryContainer" class="muted">Načítavam stav doručenia…</div>
+      </div>
+    </div>
+
+    <!-- TAB 4: TESCO MAP -->
+    <div id="tab-tesco" class="panel">
+      <div class="card">
+        <div class="row">
+          <input type="text" id="mapFilter" placeholder="🔍 Filtrovať surovinu…" oninput="renderTescoMap()" style="flex:1" />
+          <a href="/api/extension.zip" download style="text-decoration:none;">
+            <button class="primary" type="button">⬇️ Chrome rozšírenie (.zip)</button>
+          </a>
+        </div>
+        <div id="tescoMapContainer" class="muted">Načítavam Tesco mapovanie…</div>
+      </div>
     </div>
   </div>
 
@@ -290,12 +711,24 @@
       document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
       document.getElementById("tab-" + id).classList.add("active");
-      btn.classList.add("active");
+      if (btn) btn.classList.add("active");
       if (id === "live") loadLivePlan();
       if (id === "planner") loadDraftPlan();
       if (id === "pantry") loadPantry();
       if (id === "delivery") loadDelivery();
       if (id === "tesco") loadTescoMap();
+    }
+
+    function jumpToTab(id) {
+      const btn = document.querySelector(`.tab-btn[onclick*="'${id}'"]`);
+      switchTab(id, btn);
+    }
+
+    function jumpToPantry(filter) {
+      const btn = document.querySelector(`.tab-btn[onclick*="'pantry'"]`);
+      switchTab("pantry", btn);
+      const chip = document.querySelector(`.pantry-chip[data-filter="${filter}"]`);
+      if (chip) setPantryFilter(filter, chip);
     }
 
     async function api(path, opts = {}) {
@@ -306,6 +739,22 @@
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Chyba servera");
       return data;
+    }
+
+    async function refreshOverviewStats() {
+      try {
+        const ha = await api("/api/ha-inventory");
+        const exp = (ha.expiring_soon || []).length;
+        const low = (ha.low_stock || []).length;
+        const total = (ha.ok_stock || []).length + low;
+        document.getElementById("statPantry").textContent = total;
+        document.getElementById("statExpiring").textContent = exp;
+        document.getElementById("statLow").textContent = low;
+        const tileExp = document.getElementById("tileExpiring");
+        const tileLow = document.getElementById("tileLow");
+        tileExp.classList.toggle("warn", exp > 0);
+        tileLow.classList.toggle("danger", low > 0);
+      } catch (_) {}
     }
 
     async function loadDraftPlan() {
@@ -323,11 +772,11 @@
         el.innerHTML = '<div class="muted">Zatiaľ nemáš vygenerovaný návrh. Klikni na „Navrhnúť 8 dní“.</div>';
         return;
       }
-      let html = `<div class="muted" style="margin-bottom:8px;">Obdobie: <b>${draft.start_date}</b> až <b>${draft.end_date}</b></div>`;
+      let html = `<div class="muted" style="margin-bottom:10px;">Obdobie: <span class="pill pill-amber">${draft.start_date} → ${draft.end_date}</span></div>`;
       for (const slot of ["Raňajky", "Obed", "Večera"]) {
         const items = draft.blocks.filter((b) => b.slot_label === slot);
         if (!items.length) continue;
-        html += `<h3 style="color:#ffc94d;margin:12px 0 6px 0;">${slot}</h3>`;
+        html += `<div class="section-title">${slot}</div>`;
         for (const b of items) {
           const days = b.days.map((d) => `${d.weekday} ${d.date.slice(5)} (${d.portions}p)`).join(" + ");
           html += `
@@ -403,6 +852,7 @@
     async function loadPantry() {
       cachedInventory = await api("/api/inventory");
       renderPantry();
+      refreshOverviewStats();
     }
 
     function renderPantry() {
@@ -435,7 +885,7 @@
       if (countEl) {
         countEl.textContent = allEntries.length
           ? `${withDays.length} z ${allEntries.length}`
-          : "";
+          : "0";
       }
       if (!allEntries.length) {
         el.textContent = "Špajza je zatiaľ prázdna.";
@@ -451,16 +901,16 @@
         const daily = item.daily_consumption ? ` · −${item.daily_consumption} ${item.unit}/deň` : "";
         let expBadge = "";
         if (item.frozen && item.quantity > 0) {
-          expBadge = ` <span class="muted">(🧊 zamrazené)</span>`;
+          expBadge = ` <span class="pill pill-ice">🧊 zamrazené</span>`;
         } else if (item.expires_at && item.quantity > 0) {
           const dParts = item.expires_at.split("-");
           const skDate = `${Number(dParts[2])}.${Number(dParts[1])}.`;
           if (daysLeft <= 1) {
-            expBadge = ` <span class="low">(⚠️ spotreba do ${skDate})</span>`;
+            expBadge = ` <span class="pill pill-red">⚠️ do ${skDate}</span>`;
           } else if (daysLeft <= 3) {
-            expBadge = ` <span style="color:#ffc94d;font-weight:700;">(⏳ do ${skDate})</span>`;
+            expBadge = ` <span class="pill pill-amber">⏳ do ${skDate}</span>`;
           } else {
-            expBadge = ` <span class="muted">(do ${skDate})</span>`;
+            expBadge = ` <span class="pill pill-muted">do ${skDate}</span>`;
           }
         }
         const safeName = item.name.replace(/'/g, "\\'");
@@ -473,11 +923,11 @@
           <div class="stock-item">
             <div class="stock-row">
               <div>
-                <div>
+                <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
                   <b>${item.name}</b>
                   <span class="${isLow ? 'low' : 'ok'} stock-qty-btn" title="Klikni pre zadanie presného množstva" onclick="toggleStockPanel('edit-${domId}', 'freeze-${domId}', 'edit-qty-${domId}')">${item.quantity} ${item.unit}</span>${expBadge}
                 </div>
-                <div class="muted">${item.low_threshold > 0 ? 'limit ' + item.low_threshold + ' ' + item.unit : 'čerstvá zásoba'}${daily}</div>
+                <div class="muted" style="margin-top:2px;">${item.low_threshold > 0 ? 'limit ' + item.low_threshold + ' ' + item.unit : 'čerstvá zásoba'}${daily}</div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${freezeBtn}
@@ -612,14 +1062,14 @@
 
       el.innerHTML = entries.map(([key, item]) => {
         const aliases = (item.aliases || []).join(", ");
-        const aliasLine = aliases ? `<div class="muted" style="color:#ffc94d;">Synonymá: ${aliases}</div>` : "";
+        const aliasLine = aliases ? `<div style="margin-top:4px;"><span class="pill pill-amber">🏷️ ${aliases}</span></div>` : "";
         return `
         <div class="map-row">
           <div style="flex:1;">
-            <div><b>${key}</b> <span class="muted">(${item.mode || 'fixed_url'} · ${item.package_size || '?'} ${item.package_unit || ''})</span></div>
-            <div class="muted">${item.product_name || ''}</div>
+            <div><b>${key}</b> <span class="pill pill-muted">${item.mode || 'fixed_url'} · ${item.package_size || '?'} ${item.package_unit || ''}</span></div>
+            <div class="muted" style="margin-top:3px;">${item.product_name || ''}</div>
             ${aliasLine}
-            <div class="muted" style="word-break:break-all;">${item.tesco_url || '(vyhľadávanie)'}</div>
+            <div class="muted" style="word-break:break-all;font-size:11.5px;color:var(--dim);margin-top:2px;">${item.tesco_url || '(vyhľadávanie podľa najnižšej jednotkovej ceny)'}</div>
           </div>
           <div style="display:flex;gap:6px;flex-direction:column;">
             <button class="secondary small" onclick="editTescoUrl('${key}')">✎ URL</button>
@@ -721,62 +1171,64 @@
       if (!p || !p.order) {
         let histHtml = "";
         if (history && history.length) {
-          histHtml = `<h3 style="color:#ffc94d;margin:14px 0 6px 0;">Posledné potvrdené nákupy</h3>` +
-            history.map((h) => `<div class="block-row"><div><b>#${h.order_number || '?'}</b> · ${h.delivery_date}</div><div class="ok">${h.total_eur ?? '?'} €</div></div>`).join("");
+          histHtml = `<div class="section-title">Posledné potvrdené nákupy</div>` +
+            history.map((h) => `<div class="block-row"><div><b>#${h.order_number || '?'}</b> · <span class="muted">${h.delivery_date}</span></div><div class="pill pill-green">${h.total_eur ?? '?'} €</div></div>`).join("");
         }
         el.innerHTML = `<div class="muted">Zatiaľ nečaká žiadne doručenie na schválenie. Klikni na „Načítať z Gmailu“.</div>${histHtml}`;
         return;
       }
       const o = p.order;
       const badge = p.already_confirmed
-        ? `<span class="ok">✅ Už potvrdené</span>`
-        : `<span style="color:#ffc94d;font-weight:700;">⏳ Čaká na schválenie</span>`;
+        ? `<span class="pill pill-green">✅ Už potvrdené</span>`
+        : `<span class="pill pill-amber">⏳ Čaká na schválenie</span>`;
 
       let html = `
-        <div class="block-row">
+        <div class="order-hero">
           <div>
-            <div><b>Objednávka #${o.order_number || '?'}</b> ${badge}</div>
-            <div class="muted">${o.delivery_date || ''} ${o.delivery_slot || ''} · Doručených: ${o.delivered_count} · Nedostupných: ${o.unavailable_count} · Náhrad: ${o.substitutions_count}</div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <b>Objednávka #${o.order_number || '?'}</b> ${badge}
+            </div>
+            <div class="muted" style="margin-top:4px;">${o.delivery_date || ''} ${o.delivery_slot || ''} · Doručených: ${o.delivered_count} · Nedostupných: ${o.unavailable_count} · Náhrad: ${o.substitutions_count}</div>
           </div>
           <div style="text-align:right;">
-            <div><b>${o.total_eur ?? '?'} €</b></div>
+            <div class="order-price">${o.total_eur ?? '?'} €</div>
             <div class="muted">${o.savings_eur ? 'Úspora ' + o.savings_eur + ' €' : ''}</div>
           </div>
         </div>`;
 
       if (p.unavailable && p.unavailable.length) {
-        html += `<h3 style="color:#f87171;margin:12px 0 6px 0;">⚠️ Nedostupné (ostanú v zozname)</h3>`;
-        html += p.unavailable.map((u) => `<div class="block-row"><div class="low">${u.qty}× ${u.product_name}</div><div class="muted">${u.status}</div></div>`).join("");
+        html += `<div class="section-title danger">⚠️ Nedostupné (ostanú v zozname)</div>`;
+        html += p.unavailable.map((u) => `<div class="block-row"><div class="low">${u.qty}× ${u.product_name}</div><div class="pill pill-red">${u.status}</div></div>`).join("");
       }
 
       if (p.substitutions && p.substitutions.length) {
-        html += `<h3 style="color:#ffc94d;margin:12px 0 6px 0;">🔄 Náhrady (potvrď len ak si ich prijal)</h3>`;
+        html += `<div class="section-title">🔄 Náhrady (potvrď len ak si ich prijal)</div>`;
         html += p.substitutions.map((s, idx) => `
           <div class="block-row">
-            <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+            <label style="display:flex;gap:10px;align-items:center;cursor:pointer;">
               <input type="checkbox" ${s.approved ? "checked" : ""} onchange="cachedDelivery.substitutions[${idx}].approved = this.checked" />
               <span><b>${s.qty}× ${s.product_name}</b></span>
             </label>
-            <div class="muted">${s.total_price_eur ?? ''} €</div>
+            <div class="pill pill-muted">${s.total_price_eur ?? ''} €</div>
           </div>`).join("");
       }
 
       if (p.pantry_updates && p.pantry_updates.length) {
-        html += `<h3 style="color:#ffc94d;margin:12px 0 6px 0;">📦 Doplniť do špajze</h3>`;
+        html += `<div class="section-title">📦 Doplniť do špajze</div>`;
         html += p.pantry_updates.map((u, idx) => `
           <div class="block-row">
-            <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+            <label style="display:flex;gap:10px;align-items:center;cursor:pointer;">
               <input type="checkbox" ${u.approved ? "checked" : ""} onchange="cachedDelivery.pantry_updates[${idx}].approved = this.checked" />
-              <span><b>${u.name}</b> <span class="ok">+${u.add_qty} ${u.unit}</span> <span class="muted">(${u.current_qty} → ${u.new_qty} ${u.unit})</span></span>
+              <span><b>${u.name}</b> <span class="pill pill-green">+${u.add_qty} ${u.unit}</span> <span class="muted">(${u.current_qty} → ${u.new_qty} ${u.unit})</span></span>
             </label>
           </div>`).join("");
       }
 
       if (p.household_cycles && p.household_cycles.length) {
-        html += `<h3 style="color:#ffc94d;margin:12px 0 6px 0;">🧴 Spotrebný tovar (cyklus)</h3>`;
+        html += `<div class="section-title">🧴 Spotrebný tovar (cyklus)</div>`;
         html += p.household_cycles.map((h, idx) => `
           <div class="block-row">
-            <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+            <label style="display:flex;gap:10px;align-items:center;cursor:pointer;">
               <input type="checkbox" ${h.approved ? "checked" : ""} onchange="cachedDelivery.household_cycles[${idx}].approved = this.checked" />
               <span><b>${h.name}</b> <span class="muted">(${h.product_name})</span></span>
             </label>
@@ -784,10 +1236,10 @@
       }
 
       if (p.mealie_checkoffs && p.mealie_checkoffs.length) {
-        html += `<h3 style="color:#ffc94d;margin:12px 0 6px 0;">✅ Odškrtnúť v Mealie (Tesco Nákup: ${p.mealie_checkoffs.length})</h3>`;
+        html += `<div class="section-title">✅ Odškrtnúť v Mealie (Tesco Nákup: ${p.mealie_checkoffs.length})</div>`;
         html += p.mealie_checkoffs.map((c, idx) => `
           <div class="block-row">
-            <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+            <label style="display:flex;gap:10px;align-items:center;cursor:pointer;">
               <input type="checkbox" ${c.approved ? "checked" : ""} onchange="cachedDelivery.mealie_checkoffs[${idx}].approved = this.checked" />
               <span><b>${c.display}</b> <span class="muted">← ${c.matched_product}</span></span>
             </label>
@@ -814,9 +1266,9 @@
       let sec = 0;
       const timer = setInterval(() => {
         sec += 1;
-        if (banner) banner.innerHTML = `<span style="color:#ffc94d;">⏳ Zapisujem do špajze a odškrtávam položky v Mealie… (${sec} s)</span>`;
+        if (banner) banner.innerHTML = `<span style="color:var(--amber);">⏳ Zapisujem do špajze a odškrtávam položky v Mealie… (${sec} s)</span>`;
       }, 1000);
-      if (banner) banner.innerHTML = `<span style="color:#ffc94d;">⏳ Zapisujem do špajze a odškrtávam položky v Mealie… (0 s)</span>`;
+      if (banner) banner.innerHTML = `<span style="color:var(--amber);">⏳ Zapisujem do špajze a odškrtávam položky v Mealie… (0 s)</span>`;
       try {
         const res = await api("/api/tesco-delivery/confirm", {
           method: "POST",
@@ -827,6 +1279,7 @@
         const syncTxt = res.ha_refreshed ? "HA karty obnovené." : "HA karty sa obnovia do ~60 s.";
         showToast(`✅ Špajza: +${res.applied_pantry.length}, Mealie odškrtnutých: ${res.checked_off_mealie.length}. ${syncTxt}${errTxt}`);
         loadDelivery();
+        refreshOverviewStats();
       } catch (e) {
         clearInterval(timer);
         if (btn) {
@@ -846,6 +1299,7 @@
       el.textContent = "Načítavam živý plán z Mealie…";
       try {
         const data = await api("/api/live-plan");
+        document.getElementById("statMeals").textContent = (data.entries || []).length;
         renderLivePlan(data);
       } catch (e) {
         el.textContent = "Chyba: " + e.message;
@@ -867,17 +1321,21 @@
       let html = "";
       for (const [dStr, items] of Object.entries(byDate)) {
         const first = items[0];
-        const tag = first.relative_tag ? ` <span class="muted">(${first.relative_tag})</span>` : "";
-        html += `<h3 style="color:#ffc94d;margin:14px 0 6px 0;">${first.weekday} ${first.date_label}${tag}</h3>`;
+        const tag = first.relative_tag ? `<span class="pill pill-amber">${first.relative_tag}</span>` : "";
+        html += `<div class="section-title">${first.weekday} ${first.date_label} ${tag}</div>`;
         for (const it of items) {
           const perBadges = (it.perishables || []).map((p) => {
-            const cls = p.days_after_expiry_on_meal > 0 ? "low" : (p.days_left <= 2 ? "" : "muted");
-            const style = (p.days_after_expiry_on_meal <= 0 && p.days_left <= 2) ? 'style="color:#ffc94d;"' : "";
-            return `<span class="${cls}" ${style}>${p.name} (do ${p.expires_label})</span>`;
-          }).join(" · ");
-          const perLine = perBadges ? `<div class="muted" style="margin-top:2px;">⏳ ${perBadges}</div>` : "";
+            if (p.days_after_expiry_on_meal > 0) {
+              return `<span class="pill pill-red">${p.name} (do ${p.expires_label})</span>`;
+            }
+            if (p.days_left <= 2) {
+              return `<span class="pill pill-amber">${p.name} (do ${p.expires_label})</span>`;
+            }
+            return `<span class="pill pill-muted">${p.name} (do ${p.expires_label})</span>`;
+          }).join(" ");
+          const perLine = perBadges ? `<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap;align-items:center;"><span class="muted">⏳</span> ${perBadges}</div>` : "";
           const shiftBtns = it.recipe_id ? `
-            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+            <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
               <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','both')">⏭️ Posunúť</button>
               <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','misko')">👤 Miško</button>
               <button class="secondary small" onclick="previewShift('${it.date}','${it.entry_type}','alica')">👤 Alicka</button>
@@ -885,7 +1343,7 @@
           html += `
             <div class="block-row">
               <div style="flex:1;">
-                <div><span class="muted">${it.slot_label}:</span> <b>${it.recipe_name}</b></div>
+                <div><span class="pill pill-muted" style="margin-right:6px;">${it.slot_label}</span><b>${it.recipe_name}</b></div>
                 ${perLine}
               </div>
               ${shiftBtns}
@@ -906,6 +1364,7 @@
         const cnt = (res.deductions || []).length;
         showToast(cnt ? `✅ Odrátaných ${cnt} surovín zo špajze!` : "✅ Hotovo (žiadne sledované zásoby na odrátanie).");
         loadLivePlan();
+        refreshOverviewStats();
       } catch (e) {
         showToast("⚠️ " + e.message);
       }
@@ -922,21 +1381,21 @@
         });
         pendingShiftReq = { date: dateStr, entry_type: entryType, shift_days: 1, mode };
         const warnHtml = (prev.warnings || []).map((w) =>
-          `<div class="${w.severity === 'danger' ? 'low' : ''}" style="${w.severity === 'warn' ? 'color:#ffc94d;' : ''}margin:4px 0;">${w.message}</div>`
+          `<div class="${w.severity === 'danger' ? 'low' : ''}" style="${w.severity === 'warn' ? 'color:var(--amber);' : ''}margin:4px 0;">${w.message}</div>`
         ).join("");
         const chHtml = (prev.changes || []).map((c) => `<div class="muted">• ${c.summary}</div>`).join("");
         const modeTitle = mode === "smart_end"
           ? "🧠 Inteligentný posun (na koniec cyklu)"
           : (mode === "both" ? "Posunúť (+1 deň)" : (mode === "misko" ? "Len Miško (2p zvyšok na ďalší deň)" : "Len Alicka (1p zvyšok na ďalší deň)"));
         const smartHtml = prev.suggest_smart_end
-          ? `<div style="background:rgba(52,211,153,0.12);border:1px solid var(--green);border-radius:12px;padding:8px 10px;margin:8px 0;">
+          ? `<div style="background:var(--sage-soft);border:1px solid var(--sage-border);border-radius:14px;padding:10px 12px;margin:8px 0;">
                <div class="ok">${prev.smart_end_note}</div>
-               <div style="margin-top:6px;"><button class="primary small" onclick="previewShift('${dateStr}','${entryType}','smart_end')">🧠 Použiť inteligentný posun</button></div>
+               <div style="margin-top:8px;"><button class="primary small" onclick="previewShift('${dateStr}','${entryType}','smart_end')">🧠 Použiť inteligentný posun</button></div>
              </div>`
           : "";
         box.innerHTML = `
           <div><b>Náhľad zmeny (${prev.slot_label} · ${modeTitle})</b></div>
-          ${warnHtml || '<div class="ok" style="margin:4px 0;">✅ Všetky suroviny sú v poriadku s trvanlivosťou.</div>'}
+          ${warnHtml || '<div class="ok" style="margin:6px 0;">✅ Všetky suroviny sú v poriadku s trvanlivosťou.</div>'}
           ${smartHtml}
           <div style="margin:8px 0;">${chHtml}</div>
           <div class="row" style="margin-bottom:0;">
@@ -956,7 +1415,7 @@
     async function applyShift() {
       if (!pendingShiftReq) return;
       const box = document.getElementById("shiftPreviewBox");
-      box.innerHTML = '<div style="color:#ffc94d;">⏳ Upravujem jedálniček v Mealie…</div>';
+      box.innerHTML = '<div style="color:var(--amber);">⏳ Upravujem jedálniček v Mealie…</div>';
       try {
         const res = await api("/api/live-plan/shift-apply", {
           method: "POST",
@@ -988,7 +1447,7 @@
         const chHtml = prev.changes.map((c) => `<div class="muted">• ${c.summary}</div>`).join("");
         box.innerHTML = `
           <div><b>🧠 Inteligentné usporiadanie plánu (od dnes +10 dní)</b></div>
-          <div class="ok" style="margin:4px 0;">Konflikty spotreby: ${prev.conflicts_before} → ${prev.conflicts_after}</div>
+          <div class="ok" style="margin:6px 0;">Konflikty spotreby: ${prev.conflicts_before} → ${prev.conflicts_after}</div>
           <div style="margin:8px 0;">${chHtml}</div>
           <div class="row" style="margin-bottom:0;">
             <button class="primary small" onclick="applySmartOptimize()">✅ Potvrdiť a preusporiadať v Mealie</button>
@@ -1001,7 +1460,7 @@
 
     async function applySmartOptimize() {
       const box = document.getElementById("shiftPreviewBox");
-      box.innerHTML = '<div style="color:#ffc94d;">⏳ Preusporiadavam jedálniček v Mealie…</div>';
+      box.innerHTML = '<div style="color:var(--amber);">⏳ Preusporiadavam jedálniček v Mealie…</div>';
       try {
         const res = await api("/api/live-plan/optimize-apply", {
           method: "POST",
@@ -1018,6 +1477,7 @@
     // Predvyplň zajtrajší dátum + podpora ?tab=pantry / delivery / planner / tesco
     const tmr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     document.getElementById("startDate").value = tmr;
+    refreshOverviewStats();
     const initTab = new URLSearchParams(window.location.search).get("tab");
     if (initTab && document.getElementById("tab-" + initTab)) {
       const btn = document.querySelector(`.tab-btn[onclick*="'${initTab}'"]`);
