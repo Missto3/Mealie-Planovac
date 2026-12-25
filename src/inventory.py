@@ -133,9 +133,12 @@ def estimate_shelf_life_days(name_or_key: str) -> int | None:
     # Ostatná čerstvá zelenina/ovocie: 6 dní
     if any(t in k for t in ("kapusta", "paradajk", "hrusk", "kiwi")):
         return 6
-    # Koreňová zelenina / jablká: 10 dní
-    if any(t in k for t in ("jablk", "repa", "cvikla", "cibul")):
-        return 10
+    # Cibuľa a cesnak: 30 dní
+    if any(t in k for t in ("cibul", "cesnak")):
+        return 30
+    # Koreňová zelenina / jablká: 14 dní
+    if any(t in k for t in ("jablk", "repa", "cvikla")):
+        return 14
     # Čerstvé mliečne / tofu / nátierky: 7 dní
     if any(t in k for t in ("jogurt", "cottage", "tvaroh", "mozzarella", "feta", "syr", "leerdammer", "natierk", "tofu", "bolonsk")):
         return 7
