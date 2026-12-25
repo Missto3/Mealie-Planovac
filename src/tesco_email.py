@@ -94,8 +94,13 @@ DELIVERY_SYNONYMS: dict[str, list[str]] = {
     "mrazeny karfiol": ["tesco karfiol", "karfiol"],
     "kukurica z konzervy": ["tesco kukurica", "kukurica"],
     "hrasok z konzervy": ["tesco hrasok", "hrasok"],
+    "zelenina z konzervy (mrkva a hrasok)": ["tesco hrasok", "mrkva a hrasok", "hrasok v sladkoslanom"],
     "olej na maso": ["olej"],
     "milbona high protein puding": ["proteinovy puding"],
+    "slepacie vajce": ["vajcia", "vajce", "tesco cerstve vajcia"],
+    "kysla kapusta": ["kvasena kapusta", "kapusta kvasena"],
+    "stuzeny tuk (cera)": ["palma cera", "cera na polevy", "stuzeny tuk"],
+    "toaletny papier": ["toaletny papier"],
 }
 
 # Kategórie v Tesco e-maile
@@ -386,8 +391,6 @@ def _similarity_score(product_name: str, target_key: str, mapped_product_name: s
         if not ref_toks or not p_toks:
             continue
         inter = p_toks & ref_toks
-        if not inter:
-            continue
         score = len(inter) / max(len(ref_toks), 1)
         # Prefix match bonus (napr. 'vajcia' vs 'vajce', 'paradajky' vs 'paradajka')
         if score < 0.5:
@@ -529,6 +532,10 @@ def build_reconciliation_preview(
                     if _similarity_score(p_name, pk, pentry.get("name", "")) >= 0.7:
                         candidate_pantry_key = pk
                         break
+                    syns = DELIVERY_SYNONYMS.get(pk) or []
+                    if any(syn and syn in p_norm for syn in syns):
+                        candidate_pantry_key = pk
+                        break
             # Priorita 2: akýkoľvek namapovaný Mealie kľúč z tesco_map.json
             if not candidate_pantry_key and map_keys:
                 candidate_pantry_key = map_keys[0]
@@ -611,6 +618,14 @@ def build_reconciliation_preview(
                     if syn and (syn in p_norm or syn in map_keys):
                         score = 0.95
                         break
+                # Dlhý ručný popis v Mealie (napr. "Toaletný papier – len 3-vrstvový...")
+                if score < 0.65:
+                    for kw in list(HOUSEHOLD_KEYWORDS.keys()) + list(DELIVERY_SYNONYMS.keys()):
+                        if kw and kw in s_key:
+                            candidates_kw = [kw] + list(DELIVERY_SYNONYMS.get(kw, []))
+                            if any(c and (c in p_norm or c in map_keys) for c in candidates_kw):
+                                score = 0.95
+                                break
             if score < 0.65:
                 mapped_name = (tesco_map.get(s_key) or {}).get("product_name", "")
                 score = _similarity_score(p_name, s_key, mapped_name)
